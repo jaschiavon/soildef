@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOILDEF Aoki-Lopes</title>
+<meta name="description" content="Recalques de grupos de estacas pelo método de Aoki-Lopes (Mindlin + Steinbrenner). Reimplementação do SOILDEF 3.0 em JavaScript.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: ferramenta de engenharia geotécnica
+   IDEA folha de cálculo / datasheet de laboratório de solos
+   PICTURE planta da obra: estacas e pontos coloridos pelo recalque total
+   COLOUR branco, tinta preta, faixa cobalto, zonas azul-pálidas; noite #0a0d18
+   TYPE Space Grotesk 600 + Inter
+   LAYOUT faixa de título; arquivos+opções à esquerda, planta à direita; tabela abaixo; no celular empilha */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0d0f14,#e8ebf5);--mut:light-dark(#4a5163,#a3abc2);--zone:light-dark(#eef2ff,#141a2e);--rule:light-dark(#c9d2ea,#2a3352);--co:#1240e0;--co2:light-dark(#1240e0,#7d9bff);--err:light-dark(#b3261e,#ff8a80);--ok:light-dark(#0b7a3b,#6fdc9b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--co);color:#fff}
+header .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px 32px}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:6px 0 0;max-width:62ch;color:#dfe6ff}
+header .ver{font-size:14px;color:#dfe6ff}
+.grid{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--zone);border:1px solid var(--rule);border-radius:6px;padding:16px}
+.panel+.panel{margin-top:16px}
+h2{font-size:20px;margin-bottom:12px}
+.files{display:grid;gap:8px}
+.file{display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;gap:8px;font-size:14px}
+.file b{font-family:"Space Grotesk",sans-serif;font-weight:600}
+.file span{color:var(--mut);overflow-wrap:anywhere}
+.file span.ok{color:var(--ok)}
+label.btn,button{font:500 15px Inter,sans-serif;border:1px solid var(--co2);background:var(--bg);color:var(--co2);border-radius:4px;padding:9px 14px;cursor:pointer;min-height:40px;display:inline-flex;align-items:center;justify-content:center}
+label.btn:hover,button:hover{background:color-mix(in srgb,var(--co2) 10%,var(--bg))}
+button.main{background:var(--co);color:#fff;border-color:var(--co);font-weight:600}
+button.main:hover{background:#0d32b8}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,label.btn:focus-within{outline:2px solid var(--co2);outline-offset:2px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.radio{display:flex;gap:8px;align-items:flex-start;font-size:15px;margin:6px 0}
+.radio input{margin-top:5px}
+.radio small{display:block;color:var(--mut);font-size:13px}
+.msg{font-size:14px;margin-top:12px;white-space:pre-wrap}
+.msg.err{color:var(--err)}
+.prog{height:6px;background:var(--rule);border-radius:3px;margin-top:12px;overflow:hidden;display:none}
+.prog i{display:block;height:100%;width:0;background:var(--co2)}
+.obra{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;font-size:14px;margin:0}
+.obra dt{color:var(--mut)}.obra dd{margin:0;overflow-wrap:anywhere}
+.kpis{display:flex;flex-wrap:wrap;gap:1px;background:var(--rule);border:1px solid var(--rule);margin-bottom:16px}
+.kpis div{background:var(--bg);padding:10px 12px;flex:1 1 7.5em}
+.kpis b{display:block;font:600 clamp(22px,3vw,30px)/1.1 "Space Grotesk",sans-serif;white-space:nowrap}
+.kpis span{font-size:13px;color:var(--mut)}
+.mapbox{border:1px solid var(--rule);border-radius:6px;background:var(--bg)}
+.maphead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px 14px 0;align-items:baseline}
+.maphead h2{margin:0}
+.legend{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
+.legend i{display:block;width:120px;height:10px;border-radius:2px;background:linear-gradient(90deg,#fde725,#5ec962,#21918c,#3b528b,#440154)}
+.fig{position:relative;height:440px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:15px;text-align:center;padding:24px}
+svg text{font:13px Inter,sans-serif;fill:var(--mut);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 8px;border-radius:4px;display:none;z-index:5;white-space:nowrap}
+.scroll{overflow-x:auto;border:1px solid var(--rule);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:600;background:var(--zone);position:sticky;top:0}
+td:first-child,th:first-child{text-align:center}
+tbody tr:hover{background:var(--zone)}
+.tabhead{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;margin-bottom:12px}
+.cmp{font-size:14px;color:var(--mut);margin:0 0 12px}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(18em,1fr));gap:24px;font-size:15px;color:var(--mut)}
+.notes h3{font-size:17px;color:var(--ink);margin-bottom:6px}
+.notes p{margin:0 0 8px}
+footer{border-top:1px solid var(--rule);font-size:13px;color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 5px}.fig{height:340px}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div>
+    <h1>SOILDEF · Aoki-Lopes</h1>
+    <p>Recalques de grupos de estacas por Mindlin com a aproximação de Steinbrenner para solo estratificado. Lê os arquivos OBRA, SOLO, CARGA e PONTOS.DAT do SOILDEF 3.0.</p>
+  </div>
+  <div class="ver">Unidades: cm · kgf · kgf/cm · kgf/cm²<br>Cálculo local, nada é enviado</div>
+</div></header>
+
+<main class="band"><div class="wrap">
+<div class="grid">
+  <div>
+    <section class="panel">
+      <h2>Arquivos de entrada</h2>
+      <div class="files" id="files"></div>
+      <div class="row">
+        <label class="btn">Selecionar vários…<input type="file" id="fMulti" multiple accept=".dat,.DAT,.txt"></label>
+        <button id="bExemplo" type="button">Exemplo de validação</button>
+      </div>
+      <div class="msg" id="msgLer"></div>
+    </section>
+    <section class="panel">
+      <h2>Formulação</h2>
+      <label class="radio"><input type="radio" name="modo" id="mCompat" value="compat" checked><span>Compatível com o SOILDEF 3.0<small>Reproduz o original: 4º termo de Mindlin como no programa e contribuições negativas por camada descartadas.</small></span></label>
+      <label class="radio"><input type="radio" name="modo" id="mCorreto" value="correto"><span>Mindlin correto<small>Expressão de Mindlin (1936) correta, todas as contribuições somadas.</small></span></label>
+      <div class="row"><button class="main" id="bCalc" type="button" disabled>Calcular</button></div>
+      <div class="prog" id="prog"><i></i></div>
+      <div class="msg" id="msgCalc"></div>
+    </section>
+    <section class="panel" id="pObra" hidden>
+      <h2>Obra</h2>
+      <dl class="obra" id="obra"></dl>
+    </section>
+  </div>
+
+  <div>
+    <div class="kpis" id="kpis"></div>
+    <div class="mapbox">
+      <div class="maphead"><h2 id="mapTitle">Planta: estacas e pontos</h2>
+        <div class="legend" id="legend" hidden><span id="lgMin"></span><i></i><span id="lgMax"></span></div></div>
+      <div class="fig" id="fig"><div class="empty" id="figEmpty">Carregue os arquivos .DAT ou o exemplo de validação para ver a planta.</div></div>
+    </div>
+  </div>
+</div>
+</div></main>
+
+<section class="band" id="sRes" hidden style="padding-top:0"><div class="wrap">
+  <div class="tabhead">
+    <h2 style="margin:0">Recalques por ponto (cm)</h2>
+    <div class="row" style="margin:0">
+      <label class="btn">Comparar com RESULTS.DAT…<input type="file" id="fCmp" accept=".dat,.DAT,.txt"></label>
+      <button id="bDat" type="button">Salvar RESULTS.DAT</button>
+      <button id="bCsv" type="button">Exportar CSV</button>
+    </div>
+  </div>
+  <p class="cmp" id="cmp" hidden></p>
+  <div class="scroll" style="max-height:640px"><table>
+    <thead><tr><th>Ponto</th><th>X</th><th>Y</th><th>Z</th><th>Perfil</th><th>W ponta</th><th>W atrito</th><th>W total</th><th id="thCmp" hidden>Dif. original</th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band" style="background:var(--zone)"><div class="wrap notes">
+  <div><h3>Método</h3><p>A base é dividida em N2P anéis × N1P setores, e o atrito de cada diagrama em N3L trechos com N1L pontos no perímetro do fuste. Cada carga pontual entra na solução de Mindlin; o recalque de cada camada abaixo do ponto é w(topo) − w(base) com o E e o ν da camada. Abaixo da última camada o meio é indeslocável.</p></div>
+  <div><h3>Particularidades do SOILDEF 3.0</h3><p>O original escreve o 4º termo de Mindlin como k·[(z+c)² − 2cz]/R2³, em vez de [k(z+c)² − 2cz]/R2³, e descarta, por carga e por camada, as contribuições negativas. Para cargas na superfície (c = 0) os dois modos coincidem com Boussinesq.</p></div>
+  <div><h3>Validação</h3><p>O exemplo embutido (78 estacas, 77 pontos, 9 camadas) traz a saída do RECARQ.EXE original. No modo compatível o erro máximo é de cerca de 0,003%. O elemento prismático "P" segue a descrição do CargaARQ e não foi validado.</p></div>
+</div></section>
+
+<footer class="band"><div class="wrap">SOILDEF 3.0 original: P.C. Aoki e N. Aoki, 1989. Método: Aoki e Lopes, 1975. Esta página é uma reimplementação independente.</div></footer>
+<div id="tip"></div>
+
+<script id="exemplo" type="application/json">{"OBRA":"\"\"\r\n\"\"\r\n\"\"\r\n\"\",\"\",\"\"\r\n","SOLO":"1\r\n9\r\n9\r\n500\r\n40\r\n0.3\r\n700\r\n340\r\n0.3\r\n1000\r\n80\r\n0.3\r\n1500\r\n736\r\n0.3\r\n2400\r\n46.22222222\r\n0.3\r\n2600\r\n1600\r\n0.3\r\n2900\r\n104\r\n0.3\r\n3400\r\n656\r\n0.3\r\n3700\r\n1600\r\n0.3","CARGA":"78\r\n8\r\nc\r\n2005\r\n1365\r\n25\r\n25\r\n1200\r\n0\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n455\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1455\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1705\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1955\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2955\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n3225\r\n1365\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n3582\r\n1365\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n3826\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4065\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n5065\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n5315\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n5565\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n705\r\n1351\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1205\r\n1351\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2205\r\n1351\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2705\r\n1351\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4315\r\n1351\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4815\r\n1351\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n5815\r\n1351\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n955\r\n1316\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2455\r\n1316\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4565\r\n1317.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n6065\r\n1316\r\n25\r\n25\r\n1200\r\n5022.128562\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n3225\r\n1218\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n205\r\n1175\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n5315\r\n1175.52\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n455\r\n1115\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n955\r\n1115\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n1455\r\n1115\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n1705\r\n1126\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1955\r\n1115\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n4065\r\n1115.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n4565\r\n1115.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n2455\r\n1100\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n2975\r\n1115\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n5065\r\n1115.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n5565\r\n1115.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n6065\r\n1115\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n740\r\n1011\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n1170\r\n1011\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n2240\r\n1011\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n2670\r\n1011\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n3814\r\n1025.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n4350\r\n1011.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n4779.75\r\n1011.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n5850\r\n1011.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n205\r\n985\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n5315\r\n985.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n6065\r\n927\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n336\r\n895\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1490\r\n905\r\n25\r\n25\r\n1200\r\n0\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n1920\r\n905\r\n25\r\n25\r\n1200\r\n1022.128562\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n5175\r\n895.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n5455\r\n895.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n596\r\n865\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1312\r\n865\r\n25\r\n25\r\n1200\r\n3022.128562\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n1705\r\n875\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n2126\r\n865\r\n25\r\n25\r\n1200\r\n3022.128562\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n2814\r\n865\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n3079\r\n875\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n3874.99\r\n872.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n4208\r\n865.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4894\r\n865.02\r\n25\r\n25\r\n1200\r\n5022.128562\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n5710\r\n865.02\r\n25\r\n25\r\n1200\r\n0\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n5850\r\n865.02\r\n25\r\n25\r\n1200\r\n0\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n830\r\n845\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1055\r\n845\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2330\r\n850\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2555\r\n850\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4440\r\n850.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4665\r\n850.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n855\r\n720\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1080\r\n720\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2355\r\n720\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2580\r\n720\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4465\r\n720.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n596\r\n705\r\n25\r\n25\r\n1200\r\n6022.128562\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817","PONTOS":"77\r\n1312\r\n705\r\n1201\r\n1\r\n1705\r\n695\r\n2801\r\n1\r\n2126\r\n705\r\n1201\r\n1\r\n4690\r\n720.02\r\n2701\r\n1\r\n2814\r\n705\r\n1201\r\n1\r\n3890\r\n697.02\r\n2701\r\n1\r\n4208\r\n705.02\r\n2701\r\n1\r\n4894\r\n705.02\r\n1201\r\n1\r\n5710\r\n705.02\r\n1201\r\n1\r\n5850\r\n705.02\r\n1201\r\n1\r\n336\r\n675\r\n2701\r\n1\r\n1490\r\n665\r\n1201\r\n1\r\n1920\r\n665\r\n1201\r\n1\r\n2989.96\r\n657\r\n1201\r\n1\r\n5175\r\n675.02\r\n2701\r\n1\r\n5455\r\n675.02\r\n2701\r\n1\r\n6065\r\n643.02\r\n2701\r\n1\r\n205\r\n585\r\n2701\r\n1\r\n5315\r\n585.02\r\n2701\r\n1\r\n740\r\n559\r\n2801\r\n1\r\n1170.25\r\n559\r\n2801\r\n1\r\n2241\r\n559\r\n2801\r\n1\r\n2670\r\n559\r\n2801\r\n1\r\n4350\r\n559\r\n2801\r\n1\r\n4780\r\n559\r\n2801\r\n1\r\n5850\r\n559.02\r\n2801\r\n1\r\n455\r\n455\r\n2801\r\n1\r\n955\r\n455\r\n2801\r\n1\r\n1455\r\n455\r\n2801\r\n1\r\n1705\r\n445\r\n2701\r\n1\r\n1955\r\n455\r\n2801\r\n1\r\n2455\r\n455\r\n2801\r\n1\r\n2955\r\n455\r\n2801\r\n1\r\n4065\r\n455.02\r\n2801\r\n1\r\n4565\r\n455.02\r\n2801\r\n1\r\n5065\r\n455.02\r\n2801\r\n1\r\n5565\r\n455.02\r\n2801\r\n1\r\n6065\r\n455.02\r\n2701\r\n1\r\n205\r\n397\r\n2701\r\n1\r\n5315\r\n394.52\r\n2701\r\n1\r\n955\r\n254\r\n2701\r\n1\r\n2455\r\n253\r\n2701\r\n1\r\n4565\r\n254\r\n2701\r\n1\r\n6065\r\n254\r\n1201\r\n1\r\n705\r\n219\r\n2701\r\n1\r\n1205\r\n219\r\n2701\r\n1\r\n2206\r\n219\r\n2701\r\n1\r\n2705\r\n219\r\n2701\r\n1\r\n4315\r\n219.02\r\n2701\r\n1\r\n4815\r\n219\r\n2701\r\n1\r\n5815\r\n219\r\n2701\r\n1\r\n205\r\n205\r\n1201\r\n1\r\n455\r\n205\r\n2701\r\n1\r\n1455\r\n205\r\n2701\r\n1\r\n1705\r\n205\r\n2701\r\n1\r\n1955\r\n205\r\n2701\r\n1\r\n2955\r\n205\r\n2701\r\n1\r\n3205\r\n205\r\n2701\r\n1\r\n3813\r\n204.02\r\n1201\r\n1\r\n4065\r\n204.02\r\n2701\r\n1\r\n5065\r\n205\r\n2701\r\n1\r\n5315\r\n205\r\n2701\r\n1\r\n5565\r\n205\r\n2701\r\n1\r\n3212\r\n1078\r\n2801\r\n1\r\n3449.96\r\n1089.5\r\n2801\r\n1\r\n3684.5\r\n1078\r\n2701\r\n1\r\n3212\r\n875\r\n2801\r\n1\r\n3449.96\r\n863.52\r\n2701\r\n1\r\n3685.5\r\n875.02\r\n2701\r\n1\r\n3212\r\n665\r\n2801\r\n1\r\n3452.48\r\n665\r\n2701\r\n1\r\n3627.48\r\n676.5\r\n1201\r\n1\r\n3802.86\r\n596\r\n2701\r\n1\r\n3212\r\n481\r\n2801\r\n1\r\n3452.48\r\n481\r\n2701\r\n1\r\n3537.36\r\n341\r\n1201\r\n1\r\n3802.87\r\n341\r\n2701\r\n1","RESULTS":"1,4.886606639999501E-002,10.39967222024939,10.44853828664938\r\n2,1.530701851950744E-003,.9309414852736589,.9324721871256096\r\n3,4.459845485956762E-002,10.99876257795838,11.04336103281794\r\n4,1.810163812060371E-003,1.490682818434957,1.492492982247017\r\n5,1.126660454106692E-002,11.23459079526686,11.24585739980793\r\n6,1.225520469505822E-003,1.36258757601849,1.363813096487996\r\n7,1.432426027864788E-003,1.448796107765877,1.450228533793742\r\n8,5.344778918875467E-002,9.451784618908366,9.505232408097122\r\n9,1.780347609471644E-002,7.276224629087723,7.29402810518244\r\n10,1.74857564819046E-002,6.739760816513259,6.757246572995164\r\n11,2.185804550275028E-003,.9644402534952072,.9666260580454823\r\n12,3.9415680900119E-002,9.485282748415038,9.524698429315157\r\n13,3.879852111571037E-002,9.703964765527648,9.742763286643358\r\n14,8.74427022957122E-003,9.379044041333557,9.387788311563128\r\n15,1.924711997613171E-003,1.135516675811998,1.137441387809611\r\n16,1.872808720882167E-003,1.040697203940312,1.042570012661194\r\n17,1.556501200382212E-003,.6836541970747502,.6852106982751324\r\n18,1.980366097942423E-003,.7550670141601793,.7570473802581217\r\n19,1.830322868767247E-003,.9669079644180488,.9687382872868161\r\n20,1.5587321728438E-003,.7629328532763233,.7644915854491671\r\n21,1.609521893547935E-003,.8160655286536738,.8176750505472217\r\n22,1.229875234988341E-003,.8719925980263185,.8732224732613068\r\n23,9.859067448098906E-004,.8925448123637938,.8935307191086037\r\n24,9.490320502872112E-004,.822636775554577,.8235858076048642\r\n25,1.103757782093719E-003,.7365736830161473,.737677440798241\r\n26,1.017117244603152E-003,.4837059251159346,.4847230423605377\r\n27,1.376639029424067E-003,.5384998067867141,.5398764458161381\r\n28,1.554772581263887E-003,.6981955125052932,.6997502850865571\r\n29,1.507541971491419E-003,.6804077798842471,.6819153218557384\r\n30,2.261660460147201E-003,1.018589135095415,1.020850795555562\r\n31,1.329534048316972E-003,.7070499623198447,.7083794963681617\r\n32,1.069962871046962E-003,.7853168155856037,.7863867784566507\r\n33,8.282793696218752E-004,.7063588934618457,.7071871728314675\r\n34,8.106297439728186E-004,.68062730193499,.6814379316789628\r\n35,9.902213600830646E-004,.69472874738563,.695718968745713\r\n36,1.0888353728801E-003,.6010751510784743,.6021639864513544\r\n37,1.031715218137316E-003,.5050059952495877,.5060377104677249\r\n38,1.373189747259691E-003,.5618269210463981,.5632001107936577\r\n39,1.87126674679505E-003,.6280863936213501,.6299576603681452\r\n40,1.634780692583291E-003,.7836179389851005,.7852527196776837\r\n41,2.251417223681253E-003,.8042797156552943,.8065311328789756\r\n42,1.507118922145E-003,.9216071953552086,.9231143142773536\r\n43,1.378470233118947E-003,.8210066766017696,.8223851468348886\r\n44,8.340355001566028E-003,3.233721737529462,3.242062092531028\r\n45,2.132522326163858E-003,.7140470619235414,.7161795842497053\r\n46,2.185003032008878E-003,.8042867415198788,.8064717445518876\r\n47,1.668241320541188E-003,.8786048141811877,.880273055501729\r\n48,1.293681046402324E-003,.8780027407410301,.8792964217874325\r\n49,1.224585590428652E-003,.8075617399391345,.8087863255295632\r\n50,1.43363568510014E-003,.7577261281269462,.7591597638120463\r\n51,1.261489103227073E-003,.5320487711493185,.5333102602525456\r\n52,1.741284970794775E-002,3.562754980873802,3.580167830581749\r\n53,1.946572230159886E-003,.6216991076673961,.623645679897556\r\n54,2.089825247750511E-003,.8088294704130922,.8109192956608426\r\n55,1.974826193518259E-003,.8247072952230179,.8266821214165362\r\n56,1.827997261825001E-003,.8448461345015811,.8466741317634061\r\n57,1.132711743987632E-003,.8386652224431107,.8397979341870984\r\n58,1.029117032132531E-003,.8107193521603386,.8117484691924711\r\n59,5.970908855394599E-003,5.132444331846081,5.138415240701476\r\n60,1.097566799388624E-003,.7950985993242728,.7961961661236615\r\n61,1.448195545140102E-003,.703627850965405,.7050760465105451\r\n62,1.419225657561272E-003,.652576906472869,.6539961321304303\r\n63,1.346645105753694E-003,.5929093553934265,.5942560004991801\r\n64,7.869339449066579E-004,1.213094596977298,1.213881530922205\r\n65,7.54833154833438E-004,1.003479588734797,1.004234421889631\r\n66,1.153728870316688E-003,1.68056626985459,1.681719998724907\r\n67,7.978433771842472E-004,1.000803840315249,1.001601683692433\r\n68,1.145031703372302E-003,1.286505677189922,1.287650708893294\r\n69,1.167462943456051E-003,1.503496003524622,1.504663466468078\r\n70,7.858710873405965E-004,.8036788002296985,.8044646713170391\r\n71,1.125910832099283E-003,1.126392558634838,1.127518469466938\r\n72,6.79010023453995E-003,8.086133634739561,8.0929237349741\r\n73,1.164622756712396E-003,1.133815186308199,1.134979809064911\r\n74,7.571761143901995E-004,.6801086683242623,.6808658444386525\r\n75,1.082755088945371E-003,.9817706993186327,.9828534544075781\r\n76,5.927111751780684E-003,5.772853113027887,5.778780224779668\r\n77,1.07397408548578E-003,.8866841132343406,.8877580873198264\r\n"}</script>
+<script>
+{
+// ================================================================= leitura
+class ErroLeitura extends Error{constructor(arq,lin,msg){super(`${arq}, linha ${lin}: ${msg}`)}}
+class Leitor{
+  constructor(txt,nome){this.nome=nome;this.l=txt.replace(/\r/g,'').split('\n');this.i=0}
+  bruto(desc){
+    while(this.i<this.l.length&&this.l[this.i].trim()==='')this.i++;
+    if(this.i>=this.l.length)throw new ErroLeitura(this.nome,this.l.length,`fim do arquivo inesperado (faltou: ${desc})`);
+    return this.l[this.i++].trim();
+  }
+  num(desc){
+    const v=this.bruto(desc),s=v.replace(/^"|"$/g,'').trim().replace(/[dD]/,'E');
+    const n=s===''?NaN:Number(s);
+    if(!Number.isFinite(n))throw new ErroLeitura(this.nome,this.i,`esperado número para ${desc}, encontrado "${v}"`);
+    return n;
+  }
+  int(desc){const n=this.num(desc);if(!Number.isInteger(n))throw new ErroLeitura(this.nome,this.i,`esperado inteiro para ${desc}, encontrado ${n}`);return n}
+  txt(desc){return this.bruto(desc).replace(/^"|"$/g,'')}
+}
+const limpa=s=>(s||'').trim().replace(/^"|"$/g,'').trim();
+function lerObra(t){
+  const l=t.replace(/\r/g,'').split('\n');
+  const data=(l[3]||'').split(',').map(limpa).filter(x=>x).join('/');
+  return {cliente:limpa(l[0]),obra:limpa(l[1]),titulo:limpa(l[2]),data};
+}
+function lerSolo(t,nome){
+  const r=new Leitor(t,nome),np=r.int('número de perfis');r.int('número máximo de camadas');
+  const perfis=[];
+  for(let p=1;p<=np;p++){
+    const n=r.int(`nº de camadas do perfil ${p}`),cam=[];
+    for(let c=1;c<=n;c++){
+      const zb=r.num(`profundidade da base (perfil ${p}, camada ${c})`),E=r.num(`módulo E (perfil ${p}, camada ${c})`),nu=r.num(`Poisson (perfil ${p}, camada ${c})`);
+      if(E<=0)throw new ErroLeitura(nome,r.i,`módulo E deve ser positivo`);
+      if(nu<0||nu>=.5)throw new ErroLeitura(nome,r.i,`coeficiente de Poisson fora de [0; 0,5)`);
+      cam.push([zb,E,nu]);
+    }
+    perfis.push(cam);
+  }
+  return perfis;
+}
+function lerCarga(t,nome){
+  const r=new Leitor(t,nome),nel=r.int('número de elementos');r.int('número máximo de diagramas');
+  const els=[];
+  for(let k=1;k<=nel;k++){
+    const q=s=>`${s} (elemento ${k})`,tipo=r.txt(q('tipo')).toUpperCase();let e;
+    if(tipo==='C')e={tipo,x:r.num(q('x')),y:r.num(q('y')),rs:r.num(q('raio do fuste')),rb:r.num(q('raio da base')),L:r.num(q('profundidade da base')),PB:r.num(q('carga na base')),n1p:r.int(q('N1P')),n2p:r.int(q('N2P')),n1l:r.int(q('N1L')),n3l:r.int(q('N3L'))};
+    else if(tipo==='P')e={tipo,x:r.num(q('x')),y:r.num(q('y')),sl:r.num(q('lado L')),sb:r.num(q('lado B')),L:r.num(q('profundidade da base')),PB:r.num(q('carga na base')),n1p:r.int(q('N1')),n2p:r.int(q('N2')),n1l:r.int(q('N1L')),n2l:r.int(q('N2L')),n3l:r.int(q('N3L')),ang:r.num(q('ângulo'))};
+    else throw new ErroLeitura(nome,r.i,`tipo de elemento "${tipo}" desconhecido (use C ou P) no elemento ${k}`);
+    const nd=r.int(q('número de diagramas'));e.diags=[];
+    for(let d=1;d<=nd;d++)e.diags.push([r.num(q(`D1 do diagrama ${d}`)),r.num(q(`D2 do diagrama ${d}`)),r.num(q(`F1 do diagrama ${d}`)),r.num(q(`F2 do diagrama ${d}`))]);
+    els.push(e);
+  }
+  return els;
+}
+function lerPontos(t,nome){
+  const r=new Leitor(t,nome),n=r.int('número de pontos'),pts=[];
+  for(let k=1;k<=n;k++)pts.push([r.num(`x (ponto ${k})`),r.num(`y (ponto ${k})`),r.num(`z (ponto ${k})`),r.int(`perfil (ponto ${k})`)]);
+  return pts;
+}
+function lerResults(t){
+  return t.replace(/\r/g,'').split('\n').map(s=>s.trim()).filter(s=>s).map(s=>s.split(',').map(Number)).filter(a=>a.length>=4&&a.every(Number.isFinite));
+}
+
+// ================================================================= discretização
+function discretizar(e){
+  const B=[],F=[],TAU=2*Math.PI;
+  const atrito=(pts)=>{for(const[d1,d2,f1,f2]of e.diags){
+    if(!(d2>d1))continue;const n3=e.n3l,h=(d2-d1)/n3;
+    for(let k=0;k<n3;k++){const za=d1+k*h,zb=d1+(k+1)*h,fa=f1+(f2-f1)*(za-d1)/(d2-d1),fb=f1+(f2-f1)*(zb-d1)/(d2-d1),Fk=(fa+fb)/2*h,zc=(za+zb)/2;
+      for(const[px,py,w]of pts)F.push(px,py,zc,Fk*w)}}};
+  if(e.tipo==='C'){
+    const R=e.rb,n1=e.n1p,n2=e.n2p;
+    if(e.PB!==0){const q=e.PB/(Math.PI*R*R);
+      for(let j=0;j<n2;j++){const r1=R*j/n2,r2=R*(j+1)/n2,A=Math.PI*(r2*r2-r1*r1)/n1,rc=(r1+r2)/2;
+        for(let i=0;i<n1;i++){const th=TAU*(i+.5)/n1;B.push(e.x+rc*Math.cos(th),e.y+rc*Math.sin(th),e.L,q*A)}}}
+    const pts=[];for(let i=0;i<e.n1l;i++){const th=TAU*(i+.5)/e.n1l;pts.push([e.x+e.rs*Math.cos(th),e.y+e.rs*Math.sin(th),1/e.n1l])}
+    atrito(pts);
+  }else{
+    const a=e.ang*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a),vx=-uy,vy=ux,SL=e.sl,SB=e.sb,n1=e.n1p,n2=e.n2p;
+    if(e.PB!==0){const P=e.PB/(n1*n2);
+      for(let i=0;i<n1;i++)for(let j=0;j<n2;j++){const s=SL*(i+.5)/n1,t=SB*(j+.5)/n2;B.push(e.x+s*ux+t*vx,e.y+s*uy+t*vy,e.L,P)}}
+    const per=2*(SL+SB),pts=[];
+    for(const[n,L0,p0,d]of[[e.n1l,SL,[0,0],[ux,uy]],[e.n2l,SB,[SL*ux,SL*uy],[vx,vy]],[e.n1l,SL,[SL*ux+SB*vx,SL*uy+SB*vy],[-ux,-uy]],[e.n2l,SB,[SB*vx,SB*vy],[-vx,-vy]]])
+      for(let i=0;i<n;i++){const s=L0*(i+.5)/n;pts.push([e.x+p0[0]+s*d[0],e.y+p0[1]+s*d[1],(L0/n)/per])}
+    atrito(pts);
+  }
+  return [B,F];
+}
+
+// ================================================================= Mindlin + Steinbrenner
+// Deslocamento vertical de Mindlin, sem o fator P(1+ν)/(8πE(1−ν)).
+// compat=true usa o 4º termo como no SOILDEF: k·[(z+c)² − 2cz]/R2³.
+function fMindlin(r2,z,c,k,a2,compat){
+  const zm=z-c,zp=z+c,R1=Math.sqrt(r2+zm*zm),R2=Math.sqrt(r2+zp*zp),R23=R2*R2*R2;
+  const t4=compat?k*(zp*zp-2*c*z):k*zp*zp-2*c*z;
+  return k/R1+a2/R2+zm*zm/(R1*R1*R1)+t4/R23+6*c*z*zp*zp/(R23*R2*R2);
+}
+function recalque(L,xp,yp,zp,perfil,compat){
+  const cam=[];let zt=0;
+  for(const[zb,E,nu]of perfil){if(zb>zp){const k=3-4*nu;cam.push([Math.max(zt,zp),zb,k,8*(1-nu)**2-k,(1+nu)/(8*Math.PI*E*(1-nu))])}zt=zb}
+  let w=0;const n=L.length;
+  for(let i=0;i<n;i+=4){
+    const dx=L[i]-xp,dy=L[i+1]-yp,r2=dx*dx+dy*dy,c=L[i+2],P=L[i+3];
+    for(const[z1,z2,k,a2,cf]of cam){
+      let d=P*cf*(fMindlin(r2,z1,c,k,a2,compat)-fMindlin(r2,z2,c,k,a2,compat));
+      if(compat&&d<0)d=0;w+=d;
+    }
+  }
+  return w;
+}
+
+// ================================================================= estado e interface
+const $=id=>document.getElementById(id);
+const NOMES=['OBRA','SOLO','CARGA','PONTOS'],TX={},NM={};
+let dados=null,res=null,cmpRes=null;
+$('files').innerHTML=NOMES.map(n=>`<div class="file"><label class="btn">${n}<input type="file" id="f${n}" accept=".dat,.DAT,.txt"></label><span id="s${n}">${n==='OBRA'?'opcional':'não carregado'}</span></div>`).join('');
+const lerArq=f=>new Promise((ok,err)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>err(r.error);r.readAsText(f,'ISO-8859-1')});
+async function definir(n,f){TX[n]=await lerArq(f);NM[n]=f.name;atualizar()}
+for(const n of NOMES)$('f'+n).addEventListener('change',e=>{if(e.target.files[0])definir(n,e.target.files[0]);e.target.value=''});
+$('fMulti').addEventListener('change',async e=>{
+  const fs=[...e.target.files],avisos=[];
+  for(const f of fs){const u=f.name.toUpperCase(),n=NOMES.find(n=>u.startsWith(n))||NOMES.find(n=>u.includes(n));
+    if(n){TX[n]=await lerArq(f);NM[n]=f.name}else if(u.includes('RESULT')){cmpRes=lerResults(await lerArq(f));}else avisos.push(f.name)}
+  e.target.value='';atualizar();
+  if(avisos.length)$('msgLer').textContent+=`\nNão reconhecidos (use os botões individuais): ${avisos.join(', ')}`;
+});
+$('bExemplo').addEventListener('click',()=>{
+  const ex=JSON.parse($('exemplo').textContent);
+  for(const n of NOMES){TX[n]=ex[n];NM[n]=n+'.DAT (exemplo)'}
+  cmpRes=lerResults(ex.RESULTS);atualizar();
+});
+$('fCmp').addEventListener('change',async e=>{if(e.target.files[0]){cmpRes=lerResults(await lerArq(e.target.files[0]));e.target.value='';if(res)mostrarTabela()}});
+
+function atualizar(){
+  res=null;$('sRes').hidden=true;$('msgCalc').textContent='';$('legend').hidden=true;
+  for(const n of NOMES){const s=$('s'+n);if(TX[n]!=null){s.textContent=NM[n];s.className='ok'}}
+  const m=$('msgLer');m.className='msg';m.textContent='';dados=null;
+  if(TX.OBRA!=null){const o=lerObra(TX.OBRA),v=[['Cliente',o.cliente],['Obra',o.obra],['Título',o.titulo],['Data',o.data]];
+    const esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+    $('obra').innerHTML=v.map(([a,b])=>`<dt>${a}</dt><dd>${b?esc(b):'—'}</dd>`).join('');$('pObra').hidden=false}
+  const falta=['SOLO','CARGA','PONTOS'].filter(n=>TX[n]==null);
+  if(falta.length){$('bCalc').disabled=true;kpis();desenhar();if(Object.keys(TX).length)m.textContent=`Faltam: ${falta.map(n=>n+'.DAT').join(', ')}`;return}
+  try{
+    const perfis=lerSolo(TX.SOLO,NM.SOLO),els=lerCarga(TX.CARGA,NM.CARGA),pts=lerPontos(TX.PONTOS,NM.PONTOS);
+    pts.forEach(([,,,s],i)=>{if(s<1||s>perfis.length)throw new Error(`${NM.PONTOS}: o ponto ${i+1} usa o perfil ${s}, mas o SOLO.DAT tem ${perfis.length} perfil(is)`)});
+    let nB=0,nF=0;const B=[],F=[];
+    for(const e of els){const[b,f]=discretizar(e);for(const v of b)B.push(v);for(const v of f)F.push(v)}
+    nB=B.length/4;nF=F.length/4;
+    dados={perfis,els,pts,B:Float64Array.from(B),F:Float64Array.from(F),nB,nF};
+    $('bCalc').disabled=false;
+    const nP=els.filter(e=>e.tipo==='P').length;
+    m.textContent=`Arquivos lidos sem erros.${nP?`\nAtenção: ${nP} elemento(s) prismático(s) "P"; esse tipo não foi validado contra o original.`:''}`;
+  }catch(err){m.className='msg err';m.textContent=err.message;$('bCalc').disabled=true}
+  kpis();desenhar();
+}
+const fmt=(v,d=2)=>v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+function kpis(){
+  const d=dados,it=d?[[d.els.length,'elementos'],[d.pts.length,'pontos'],[Math.max(...d.perfis.map(p=>p.length)),'camadas (máx.)'],[d.perfis.length,'perfis'],[(d.nB+d.nF).toLocaleString('pt-BR'),'cargas pontuais']]:[['—','elementos'],['—','pontos'],['—','camadas'],['—','perfis']];
+  if(res){const mx=res.reduce((a,r)=>r[7]>a[7]?r:a);it.push([fmt(mx[7],3),`W total máx. (ponto ${mx[0]})`])}
+  $('kpis').innerHTML=it.map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+}
+
+// ================================================================= cálculo
+$('bCalc').addEventListener('click',async()=>{
+  if(!dados)return;const compat=$('mCompat').checked,d=dados,out=[],t0=performance.now();
+  const b=$('bCalc'),pg=$('prog'),bar=pg.firstElementChild;b.disabled=true;pg.style.display='block';
+  let tp=performance.now();
+  for(let i=0;i<d.pts.length;i++){
+    const[x,y,z,s]=d.pts[i],p=d.perfis[s-1],wb=recalque(d.B,x,y,z,p,compat),wf=recalque(d.F,x,y,z,p,compat);
+    out.push([i+1,x,y,z,s,wb,wf,wb+wf]);
+    if(performance.now()-tp>60){tp=performance.now();bar.style.width=(100*(i+1)/d.pts.length)+'%';$('msgCalc').textContent=`Calculando ponto ${i+1} de ${d.pts.length}…`;await new Promise(r=>setTimeout(r,0))}
+  }
+  res=out;res.compat=compat;b.disabled=false;pg.style.display='none';bar.style.width='0';
+  $('msgCalc').textContent=`Concluído em ${fmt((performance.now()-t0)/1000,1)} s (${compat?'compatível com o SOILDEF':'Mindlin correto'}).`;
+  kpis();mostrarTabela();desenhar();
+});
+function mostrarTabela(){
+  $('sRes').hidden=false;const temCmp=!!(cmpRes&&cmpRes.length);$('thCmp').hidden=!temCmp;
+  const f5=v=>fmt(v,5),f1=v=>fmt(v,1);let maxE=[0,0,0];
+  $('tb').innerHTML=res.map(r=>{let c='';
+    if(temCmp){const o=cmpRes.find(o=>o[0]===r[0]);if(o){const e=[5,6,7].map((j,k)=>Math.abs(o[k+1])>1e-12?Math.abs(r[j]-o[k+1])/Math.abs(o[k+1]):0);e.forEach((v,k)=>{if(v>maxE[k])maxE[k]=v});c=`<td>${fmt((r[7]-o[3])/o[3]*100,4)}%</td>`}else c='<td>—</td>'}
+    return `<tr><td>${r[0]}</td><td>${f1(r[1])}</td><td>${f1(r[2])}</td><td>${f1(r[3])}</td><td>${r[4]}</td><td>${f5(r[5])}</td><td>${f5(r[6])}</td><td><b>${f5(r[7])}</b></td>${c}</tr>`}).join('');
+  const cp=$('cmp');cp.hidden=!temCmp;
+  if(temCmp)cp.textContent=`Comparação com o RESULTS.DAT carregado (${cmpRes.length} linhas): erro relativo máximo ${fmt(maxE[0]*100,4)}% na ponta, ${fmt(maxE[1]*100,4)}% no atrito e ${fmt(maxE[2]*100,4)}% no total.`+(res.compat?'':' Atenção: modo Mindlin correto, diferenças grandes são esperadas.');
+  window.SOILDEF_ERRO_MAX=maxE;
+}
+
+// ================================================================= saída
+// Formato numérico do PRINT do Turbo Basic (precisão dupla, 16 dígitos)
+function numBasic(v){
+  if(v===0)return '0';const neg=v<0,[m,ex]=Math.abs(v).toExponential(15).split('e');
+  let dig=m.replace('.','').replace(/0+$/,'')||'0';const e=+ex,n=dig.length;let s;
+  if(e>=0&&e<16)s=n>e+1?dig.slice(0,e+1)+'.'+dig.slice(e+1):dig+'0'.repeat(e+1-n);
+  else if(e<0&&(-e-1)+n<=16)s='.'+'0'.repeat(-e-1)+dig;
+  else s=dig[0]+(n>1?'.'+dig.slice(1):'')+'E'+(e<0?'-':'+')+String(Math.abs(e)).padStart(3,'0');
+  return (neg?'-':'')+s;
+}
+function baixar(nome,txt,tipo){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:tipo}));a.download=nome;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+$('bDat').addEventListener('click',()=>baixar('RESULTS.DAT',res.map(r=>`${r[0]},${numBasic(r[5])},${numBasic(r[6])},${numBasic(r[7])}`).join('\r\n')+'\r\n','text/plain'));
+$('bCsv').addEventListener('click',()=>{
+  const c=v=>String(v).replace('.',',');
+  const l=['Ponto;X (cm);Y (cm);Z (cm);Perfil;W ponta (cm);W atrito (cm);W total (cm)',...res.map(r=>[r[0],c(r[1]),c(r[2]),c(r[3]),r[4],c(r[5]),c(r[6]),c(r[7])].join(';'))];
+  baixar(`recalques_${res.compat?'soildef':'mindlin_correto'}.csv`,'﻿'+l.join('\r\n')+'\r\n','text/csv');
+});
+
+// ================================================================= planta
+const VIR=['#fde725','#5ec962','#21918c','#3b528b','#440154'];
+function cor(t){t=Math.min(1,Math.max(0,t))*(VIR.length-1);const i=Math.min(VIR.length-2,Math.floor(t)),f=t-i,h=s=>[1,3,5].map(j=>parseInt(s.slice(j,j+2),16)),a=h(VIR[i]),b=h(VIR[i+1]);return `rgb(${a.map((v,k)=>Math.round(v+(b[k]-v)*f)).join(',')})`}
+const fig=$('fig'),tip=$('tip');
+function desenhar(){
+  fig.querySelector('svg')?.remove();$('figEmpty').hidden=!!dados;if(!dados){fig.style.height='';return}
+  const d=dados,m={l:56,r:16,t:16,b:40},xs=[],ys=[];
+  for(const e of d.els){const s=e.tipo==='C'?e.rb:Math.max(e.sl,e.sb);xs.push(e.x-s,e.x+s);ys.push(e.y-s,e.y+s)}
+  for(const p of d.pts){xs.push(p[0]);ys.push(p[1])}
+  let x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);const pad=Math.max(x1-x0,y1-y0,100)*.04;x0-=pad;x1+=pad;y0-=pad;y1+=pad;
+  const W=fig.clientWidth,H=Math.round(Math.min(600,Math.max(260,(W-m.l-m.r)*(y1-y0)/(x1-x0)+m.t+m.b)));
+  if(fig.clientHeight!==H)fig.style.height=H+'px';
+  const k=Math.min((W-m.l-m.r)/(x1-x0),(H-m.t-m.b)/(y1-y0)),ox=m.l+((W-m.l-m.r)-(x1-x0)*k)/2,oy=m.t+((H-m.t-m.b)-(y1-y0)*k)/2;
+  const X=x=>ox+(x-x0)*k,Y=y=>oy+(y1-y)*k;
+  const passo=v=>{const p=10**Math.floor(Math.log10(v)),r=v/p;return (r<2?1:r<5?2:5)*p};
+  const nT=W<520?4:7,sx=passo((x1-x0)/nT),sy=passo((y1-y0)/Math.max(3,Math.round(nT*(y1-y0)/(x1-x0))));
+  let g='';
+  for(let v=Math.ceil(x0/sx)*sx;v<=x1;v+=sx)g+=`<line x1="${X(v)}" x2="${X(v)}" y1="${Y(y0)}" y2="${Y(y1)}" stroke="var(--rule)" stroke-width=".6"/><text x="${X(v)}" y="${Y(y0)+18}" text-anchor="middle">${v}</text>`;
+  for(let v=Math.ceil(y0/sy)*sy;v<=y1;v+=sy)g+=`<line x1="${X(x0)}" x2="${X(x1)}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)" stroke-width=".6"/><text x="${X(x0)-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+  g+=`<text x="${X(x1)}" y="${Y(y0)+34}" text-anchor="end">x (cm)</text>`;
+  for(const e of d.els){
+    if(e.tipo==='C')g+=`<circle cx="${X(e.x)}" cy="${Y(e.y)}" r="${Math.max(2,e.rs*k)}" fill="none" stroke="var(--ink)" stroke-width="1.2" opacity=".55"/>`;
+    else{const a=e.ang*Math.PI/180,u=[Math.cos(a),Math.sin(a)],w=[-u[1],u[0]],c=[[0,0],[e.sl,0],[e.sl,e.sb],[0,e.sb]].map(([s,t])=>`${X(e.x+s*u[0]+t*w[0])},${Y(e.y+s*u[1]+t*w[1])}`).join(' ');g+=`<polygon points="${c}" fill="none" stroke="var(--ink)" stroke-width="1.2" opacity=".55"/>`}
+  }
+  let mn=0,mx=1;if(res){const ws=res.map(r=>r[7]);mn=Math.min(...ws);mx=Math.max(...ws);if(mx===mn)mx=mn+1}
+  const rp=Math.max(4,Math.min(8,k*20));
+  d.pts.forEach((p,i)=>{const f=res?cor((res[i][7]-mn)/(mx-mn)):'var(--co2)';g+=`<circle data-i="${i}" cx="${X(p[0])}" cy="${Y(p[1])}" r="${rp}" fill="${f}" stroke="var(--bg)" stroke-width="1.5"/>`});
+  fig.insertAdjacentHTML('beforeend',`<svg role="img" aria-label="Planta com estacas e pontos de cálculo">${g}</svg>`);
+  $('legend').hidden=!res;if(res){$('lgMin').textContent=fmt(mn,3)+' cm';$('lgMax').textContent=fmt(mx,3)+' cm'}
+  $('mapTitle').textContent=res?'Recalque total em planta':'Planta: estacas e pontos';
+}
+fig.addEventListener('mousemove',e=>{const i=e.target.dataset?.i;if(i==null){tip.style.display='none';return}
+  const p=dados.pts[+i],r=res&&res[+i];tip.textContent=`Ponto ${+i+1} · x ${p[0]} · y ${p[1]} · z ${p[2]}`+(r?` · W total ${fmt(r[7],4)} cm`:'');
+  tip.style.display='block';tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=(e.clientY+14)+'px'});
+fig.addEventListener('mouseleave',()=>tip.style.display='none');
+let larg=0;const ro=new ResizeObserver(()=>{const w=fig.clientWidth;if(w!==larg){larg=w;desenhar()}});ro.observe(fig);
+atualizar();
+}
+</script>
+</body>
+</html>
