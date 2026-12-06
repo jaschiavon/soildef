@@ -36,7 +36,9 @@ Ep e a área da seção podem ser informados por elemento, nas colunas "Ep (kgf/
 
 A seção **Isovalores de recalque** traça curvas de igual recalque com faixas de cor e rótulos. Há duas fontes de dados:
 
-- **Topo dos elementos (X-Y):** usa só os valores no topo de cada elemento, nas coordenadas X-Y do seu centro. Os centros são ligados por triangulação de Delaunay, com interpolação linear dentro de cada triângulo. O mapa fica dentro do contorno do grupo. As grandezas são W topo, W solo e encurtamento elástico.
+- **Topo dos elementos (X-Y):** usa só os valores no topo de cada elemento, nas coordenadas X-Y do seu centro. Os centros são ligados por triangulação de Delaunay, e o mapa fica dentro do contorno do grupo. Triângulos muito achatados na borda (elementos quase alinhados) são descartados. A interpolação pode ser:
+  - **Suave (padrão):** cúbica de Clough-Tocher, polinomial por partes com continuidade de inclinação (C1) entre triângulos. As inclinações nos nós vêm de um ajuste local de quadrática por mínimos quadrados. As curvas passam exatamente pelos valores de cada elemento;
+  - **Linear:** plano em cada triângulo. As grandezas são W topo, W solo e encurtamento elástico.
 - **Malha na profundidade z:** recalque do solo numa malha regular em planta. Os parâmetros são profundidade z, perfil, malha (30, 50 ou 90 divisões) e grandeza (W total, ponta ou atrito). Use z abaixo das pontas (por exemplo, 1 cm abaixo), para que os nós não caiam sobre as cargas.
 
 A equidistância é automática ou informada. A figura sai em PNG e os dados em .csv, para Surfer, QGIS ou Excel.
