@@ -10,13 +10,36 @@ Reimplementação do **SOILDEF 3.0** ("Soil Deformation Program", P.C. Aoki e N.
    - **Planilha (recomendado):** baixe o **Modelo .xlsx**, preencha as abas Obra, Solo, Elementos, Atrito e Pontos e carregue-a em **Carregar planilha…**. A aba Instruções explica cada coluna. Há também um **Modelo .csv**, um arquivo só com seções `#OBRA`, `#SOLO`, `#ELEMENTOS`, `#ATRITO` e `#PONTOS` (separador `;` e vírgula decimal).
    - **Arquivos .DAT do SOILDEF:** carregue `OBRA.DAT` (opcional), `SOLO.DAT`, `CARGA.DAT` e `PONTOS.DAT`, um por botão ou todos em **Selecionar vários…**.
    - Dados carregados de .DAT podem ser convertidos em planilha pelos botões **.xlsx** e **.csv** de "Dados atuais em planilha".
-2. Escolha a formulação:
-   - **Compatível com o SOILDEF 3.0**, que reproduz o programa original;
-   - **Mindlin correto**.
-3. Clique em **Calcular**.
-4. Salve o resultado:
+2. Escolha a formulação. As duas opções são independentes:
+   - **4º termo de Mindlin:** como no SOILDEF 3.0 ou correto;
+   - **Desprezar contribuições negativas:** por carga e por camada (ligado por padrão).
+   Com as duas opções do SOILDEF, o resultado reproduz o programa original.
+3. Informe o **Ep padrão** (kgf/cm², padrão 210 000) e a distância abaixo da base em que se calcula o recalque do solo de cada elemento (padrão 1 cm).
+4. Clique em **Calcular**.
+5. Salve o resultado:
    - **Salvar RESULTS.DAT**, no mesmo formato do original;
    - **Exportar CSV**, com `;` e vírgula decimal, para o Excel em português.
+
+A aba Pontos é opcional. Sem pontos, a página calcula só o recalque no topo dos elementos.
+
+### Recalque no topo dos elementos
+
+Para cada elemento, a página calcula:
+
+- **W solo:** recalque do solo no eixo do elemento, logo abaixo da base, devido a todos os elementos (ponta + atrito).
+- **Encurtamento elástico:** δ = [PB·L + ∫ f(z)·z dz] / (Ep·A), com a carga no topo P = PB + atrito total. Cada trecho de atrito tem variação linear, e a integral é exata.
+- **W topo** = W solo + encurtamento elástico.
+
+Ep e a área da seção podem ser informados por elemento, nas colunas "Ep (kgf/cm²)" e "Área da seção (cm²)" da aba Elementos. Em branco, valem o Ep padrão e a área do fuste: π·r² (C) ou L·B (P). A coluna "Perfil" escolhe o perfil de solo usado no cálculo de W solo do elemento.
+
+### Mapa de isovalores
+
+A seção **Isovalores de recalque** traça curvas de igual recalque com faixas de cor e rótulos. Há duas fontes de dados:
+
+- **Topo dos elementos (X-Y):** usa só os valores no topo de cada elemento, nas coordenadas X-Y do seu centro. Os centros são ligados por triangulação de Delaunay, com interpolação linear dentro de cada triângulo. O mapa fica dentro do contorno do grupo. As grandezas são W topo, W solo e encurtamento elástico.
+- **Malha na profundidade z:** recalque do solo numa malha regular em planta. Os parâmetros são profundidade z, perfil, malha (30, 50 ou 90 divisões) e grandeza (W total, ponta ou atrito). Use z abaixo das pontas (por exemplo, 1 cm abaixo), para que os nós não caiam sobre as cargas.
+
+A equidistância é automática ou informada. A figura sai em PNG e os dados em .csv, para Surfer, QGIS ou Excel.
 
 O botão **Exemplo de validação** carrega o caso da pasta `VALIDACAO` e o compara com a saída do programa original.
 
@@ -33,7 +56,7 @@ A página funciona sem internet, aberta direto do disco. A leitura e a gravaçã
 
 ## Validação
 
-O caso da pasta `VALIDACAO` tem 78 estacas, 77 pontos e 9 camadas. No modo compatível, a página reproduz o `RESULTS_SOILDEF_ORIGINAL.DAT` com estes erros relativos máximos:
+O caso da pasta `VALIDACAO` tem 78 estacas, 77 pontos e 9 camadas. Com as duas opções do SOILDEF, a página reproduz o `RESULTS_SOILDEF_ORIGINAL.DAT` com estes erros relativos máximos:
 
 | Parcela | Erro máximo |
 |---|---|
@@ -41,14 +64,18 @@ O caso da pasta `VALIDACAO` tem 78 estacas, 77 pontos e 9 camadas. No modo compa
 | Atrito | 0,0006% |
 | Total | 0,0006% |
 
-O modo Mindlin correto difere do original entre −23% e +5% no recalque total.
+Com o 4º termo correto e as contribuições negativas incluídas, o resultado difere do original entre −23% e +5% no recalque total.
 
 ## Duas particularidades do SOILDEF 3.0
 
 1. **4º termo de Mindlin.** O programa usa `k·[(z+c)² − 2cz]/R2³` em vez de `[k(z+c)² − 2cz]/R2³`, com k = 3 − 4ν.
 2. **Contribuições negativas descartadas.** Na soma de Steinbrenner, o programa ignora a contribuição negativa de cada carga em cada camada.
 
-Para cargas na superfície (c = 0) as duas particularidades não têm efeito, e os dois modos coincidem com Boussinesq.
+Na página, as duas são opções separadas. Descartar as contribuições negativas é uma prática comum em fundações, e pode ser usado também com o 4º termo correto.
+
+Para cargas na superfície (c = 0) as duas particularidades não têm efeito, e o cálculo coincide com Boussinesq.
+
+O encurtamento elástico dos elementos não existe no SOILDEF 3.0 e não entra no RESULTS.DAT.
 
 ## Arquivos
 

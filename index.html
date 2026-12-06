@@ -68,7 +68,13 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 .legend{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
 .legend i{display:block;width:120px;height:10px;border-radius:2px;background:linear-gradient(90deg,#fde725,#5ec962,#21918c,#3b528b,#440154)}
 .fig{position:relative;height:440px}
-.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:10px;max-width:900px}
+.fields label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+input[type=number],select{font:16px Inter,sans-serif;padding:7px 8px;border:1px solid var(--rule);border-radius:4px;background:var(--bg);color:var(--ink);min-height:40px;width:100%}
+.isoleg{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;color:var(--mut);padding:6px 14px 10px}
+.isoleg .sw{display:flex;width:170px;height:10px;border-radius:2px;overflow:hidden}
+.isoleg .sw i{flex:1}
 .fig .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:15px;text-align:center;padding:24px}
 svg text{font:13px Inter,sans-serif;fill:var(--mut);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 8px;border-radius:4px;display:none;z-index:5;white-space:nowrap}
@@ -125,8 +131,16 @@ footer{border-top:1px solid var(--rule);font-size:13px;color:var(--mut)}
     </section>
     <section class="panel">
       <h2>Formulação</h2>
-      <label class="radio"><input type="radio" name="modo" id="mCompat" value="compat" checked><span>Compatível com o SOILDEF 3.0<small>Reproduz o original: 4º termo de Mindlin como no programa e contribuições negativas por camada descartadas.</small></span></label>
-      <label class="radio"><input type="radio" name="modo" id="mCorreto" value="correto"><span>Mindlin correto<small>Expressão de Mindlin (1936) correta, todas as contribuições somadas.</small></span></label>
+      <p class="hint" style="margin-bottom:4px">4º termo da solução de Mindlin</p>
+      <label class="radio"><input type="radio" name="t4" id="t4Soildef" checked><span>Como no SOILDEF 3.0<small>k·[(z+c)² − 2cz]/R2³, a expressão do programa original.</small></span></label>
+      <label class="radio"><input type="radio" name="t4" id="t4Correto"><span>Correto (Mindlin, 1936)<small>[k(z+c)² − 2cz]/R2³.</small></span></label>
+      <label class="radio" style="margin-top:10px"><input type="checkbox" id="optNeg" checked><span>Desprezar contribuições negativas, por carga e por camada<small>Em cada camada, a parcela de cada carga só entra se for positiva, como no SOILDEF. Com as duas opções do original marcadas, a página reproduz o RECARQ.EXE.</small></span></label>
+      <h3 class="sub">Topo dos elementos</h3>
+      <div class="fields">
+        <label>Ep padrão (kgf/cm²)<input id="optEp" type="number" step="any" min="0" value="210000"></label>
+        <label>Ponto abaixo da base (cm)<input id="optDz" type="number" step="any" min="0" value="1"></label>
+      </div>
+      <p class="hint" style="margin:8px 0 0">W topo = recalque do solo no eixo do elemento, logo abaixo da base (efeito de todo o grupo), + encurtamento elástico do fuste. Ep, área da seção e perfil de solo podem ser dados por elemento na planilha.</p>
       <div class="row"><button class="main" id="bCalc" type="button" disabled>Calcular</button></div>
       <div class="prog" id="prog"><i></i></div>
       <div class="msg" id="msgCalc"></div>
@@ -148,6 +162,42 @@ footer{border-top:1px solid var(--rule);font-size:13px;color:var(--mut)}
 </div>
 </div></main>
 
+<section class="band" id="sIso" hidden style="padding-top:0"><div class="wrap">
+  <section class="panel" style="margin-bottom:16px">
+    <h2>Isovalores de recalque</h2>
+    <p class="hint" id="isoHint"></p>
+    <div class="fields">
+      <label>Mapa de<select id="isoFonte"><option value="topo">Topo dos elementos (X-Y)</option><option value="malha">Malha na profundidade z</option></select></label>
+      <label class="soMalha">Profundidade z (cm)<input id="isoZ" type="number" step="any" min="0"></label>
+      <label class="soMalha">Perfil de solo<input id="isoPerfil" type="number" step="1" min="1" value="1"></label>
+      <label class="soMalha">Malha<select id="isoRes"><option value="30">Grossa (30)</option><option value="50" selected>Média (50)</option><option value="90">Fina (90)</option></select></label>
+      <label>Grandeza<select id="isoQ"></select></label>
+      <label>Equidistância (cm)<input id="isoEq" type="number" step="any" min="0" placeholder="automática"></label>
+    </div>
+    <div class="row soMalha"><button class="main" id="bIso" type="button">Calcular mapa</button></div>
+    <div class="prog" id="progIso"><i></i></div>
+    <div class="msg" id="msgIso"></div>
+    <div class="row" id="rowIsoExp" hidden><button class="sm" id="bIsoPng" type="button">Baixar PNG</button><button class="sm" id="bIsoCsv" type="button">Dados .csv</button></div>
+  </section>
+  <div class="mapbox">
+    <div class="maphead"><h2 id="isoTit">Curvas de isorrecalque</h2></div>
+    <div class="isoleg" id="isoLeg"></div>
+    <div class="fig" id="figIso"><canvas id="cvIso"></canvas><svg id="svIso" role="img" aria-label="Curvas de isorrecalque em planta"></svg><div class="empty" id="isoEmpty">Escolha a profundidade e clique em Calcular mapa.</div></div>
+  </div>
+</div></section>
+
+<section class="band" id="sTopo" hidden style="padding-top:0"><div class="wrap">
+  <div class="tabhead">
+    <h2 style="margin:0">Recalque no topo dos elementos (cm)</h2>
+    <div class="row" style="margin:0"><button id="bTopoCsv" type="button">Exportar CSV</button></div>
+  </div>
+  <p class="cmp" id="topoRes"></p>
+  <div class="scroll" style="max-height:640px"><table>
+    <thead><tr><th>Elem.</th><th>X</th><th>Y</th><th>Base</th><th>Carga no topo (kgf)</th><th>W solo ponta</th><th>W solo atrito</th><th>W solo</th><th>Encurt. elástico</th><th>W topo</th></tr></thead>
+    <tbody id="tbTopo"></tbody>
+  </table></div>
+</div></section>
+
 <section class="band" id="sRes" hidden style="padding-top:0"><div class="wrap">
   <div class="tabhead">
     <h2 style="margin:0">Recalques por ponto (cm)</h2>
@@ -166,7 +216,8 @@ footer{border-top:1px solid var(--rule);font-size:13px;color:var(--mut)}
 
 <section class="band" style="background:var(--zone)"><div class="wrap notes">
   <div><h3>Método</h3><p>A base é dividida em N2 anéis × N1 setores (ou N1 × N2 retângulos), e o atrito de cada diagrama em N3L trechos com pontos no perímetro do fuste. Cada carga pontual entra na solução de Mindlin; o recalque de cada camada abaixo do ponto é w(topo) − w(base) com o E e o ν da camada. Abaixo da última camada o meio é indeslocável.</p></div>
-  <div><h3>Particularidades do SOILDEF 3.0</h3><p>O original escreve o 4º termo de Mindlin como k·[(z+c)² − 2cz]/R2³, em vez de [k(z+c)² − 2cz]/R2³, e descarta, por carga e por camada, as contribuições negativas. Para cargas na superfície (c = 0) os dois modos coincidem com Boussinesq.</p></div>
+  <div><h3>Particularidades do SOILDEF 3.0</h3><p>O original escreve o 4º termo de Mindlin como k·[(z+c)² − 2cz]/R2³, em vez de [k(z+c)² − 2cz]/R2³, e descarta, por carga e por camada, as contribuições negativas. As duas escolhas são independentes nesta página. Para cargas na superfície (c = 0) as duas formas do 4º termo coincidem com Boussinesq.</p></div>
+  <div><h3>Encurtamento elástico</h3><p>Com a cabeça em z = 0, a carga axial é N(z) = PB + ∫ f dζ de z até a base, e o encurtamento é δ = ∫ N dz /(Ep·A) = [PB·L + ∫ f(z)·z dz]/(Ep·A), calculado exatamente para diagramas de atrito lineares. A carga no topo é PB + ∫ f dz. A área padrão é a do fuste: π·RS² (C) ou L·B (P).</p></div>
   <div><h3>Validação e porte</h3><p>O exemplo embutido (78 estacas, 77 pontos, 9 camadas) traz a saída do RECARQ.EXE original; no modo compatível o erro máximo é de cerca de 0,003%. Não há limite fixo de elementos ou pontos: o cálculo é dividido entre os núcleos do processador. O elemento retangular "P" não foi validado contra o original.</p></div>
 </div></section>
 
@@ -243,7 +294,7 @@ const ABAS={obra:'Obra',solo:'Solo',elementos:'Elementos',atrito:'Atrito',pontos
 const COLS={
   obra:['Campo','Valor'],
   solo:['Perfil','Camada','Prof. da base (cm)','E (kgf/cm²)','ν Poisson'],
-  elementos:['Elemento','Tipo (C/P)','X (cm)','Y (cm)','Raio fuste RS ou lado L (cm)','Raio base RB ou lado B (cm)','Ângulo lado L (°)','Prof. da base (cm)','Carga na base PB (kgf)','N1','N2','N1L','N2L','N3L'],
+  elementos:['Elemento','Tipo (C/P)','X (cm)','Y (cm)','Raio fuste RS ou lado L (cm)','Raio base RB ou lado B (cm)','Ângulo lado L (°)','Prof. da base (cm)','Carga na base PB (kgf)','N1','N2','N1L','N2L','N3L','Perfil','Ep (kgf/cm²)','Área da seção (cm²)'],
   atrito:['Elemento','D1 (cm)','D2 (cm)','F1 (kgf/cm)','F2 (kgf/cm)'],
   pontos:['Ponto','X (cm)','Y (cm)','Z (cm)','Perfil']
 };
@@ -270,12 +321,16 @@ const INSTR=[
   '  Carga na base PB: carga total aplicada na base (kgf), distribuída uniformemente.',
   `  N1, N2: divisões da base. C: N1 na circunferência e N2 no raio. P: N1 ao longo de L e N2 ao longo de B. Em branco: ${PADRAO.n1} e ${PADRAO.n2}.`,
   `  N1L: pontos no perímetro do fuste (em P, por lado L). N2L: só para P, por lado B. N3L: trechos por diagrama de atrito. Em branco: ${PADRAO.n1l}, ${PADRAO.n2l} e ${PADRAO.n3l}.`,
+  '  Perfil: perfil de solo sob o elemento, usado no recalque do topo. Em branco: 1.',
+  '  Ep e Área da seção: módulo de elasticidade e área da seção do fuste, para o encurtamento elástico. Em branco: o Ep padrão da página e a área do fuste (π·RS² no tipo C, L·B no tipo P).',
+  '  A cabeça do elemento fica em z = 0. Carga no topo = PB + atrito total.',
   '',
   'ATRITO: uma linha por diagrama de atrito lateral, com o número do elemento.',
   '  O atrito por unidade de comprimento (kgf/cm) varia linearmente de F1 na profundidade D1 a F2 na profundidade D2.',
   '  Um elemento pode ter quantos diagramas forem necessários.',
   '',
-  'PONTOS: pontos onde o recalque é calculado. Perfil em branco = 1.',
+  'PONTOS (opcional): pontos adicionais onde o recalque do solo é calculado. Perfil em branco = 1.',
+  '  O recalque no topo de cada elemento é calculado sempre, sem precisar desta aba.',
   '  Evite pontos exatamente na cota de uma carga: use, por exemplo, 1 cm abaixo da ponta da estaca.',
   '',
   'Versão .csv: um único arquivo, separador ";" e vírgula decimal. Cada aba começa por uma linha #OBRA, #SOLO, #ELEMENTOS, #ATRITO ou #PONTOS, seguida do cabeçalho.'
@@ -335,7 +390,10 @@ function interpretar(abas){
     const L=numCel(c[7],a,lin,C[7]),PB=numCel(c[8],a,lin,C[8],0);
     const n1=intCel(c[9],a,lin,'N1',PADRAO.n1),n2=intCel(c[10],a,lin,'N2',PADRAO.n2),n1l=intCel(c[11],a,lin,'N1L',PADRAO.n1l),n2l=intCel(c[12],a,lin,'N2L',PADRAO.n2l),n3l=intCel(c[13],a,lin,'N3L',PADRAO.n3l);
     if(L<0)throw new ErroPlan(a,lin,'a profundidade da base não pode ser negativa');
-    const e=tipo==='C'?{tipo,id,x,y,rs:s1,rb:s2,L,PB,n1p:n1,n2p:n2,n1l,n3l,diags:[],lin}:{tipo,id,x,y,sl:s1,sb:s2,L,PB,n1p:n1,n2p:n2,n1l,n2l,n3l,ang,diags:[],lin};
+    const perfil=intCel(c[14],a,lin,'Perfil',1),Ep=numCel(c[15],a,lin,C[15],0),Ar=numCel(c[16],a,lin,C[16],0);
+    if(perfil>perfis.length)throw new ErroPlan(a,lin,`o perfil ${perfil} não existe (a aba Solo tem ${perfis.length})`);
+    if(Ep<0||Ar<0)throw new ErroPlan(a,lin,'Ep e a área da seção não podem ser negativos');
+    const e=tipo==='C'?{tipo,id,x,y,rs:s1,rb:s2,L,PB,n1p:n1,n2p:n2,n1l,n3l,diags:[],lin,perfil,Ep,A:Ar}:{tipo,id,x,y,sl:s1,sb:s2,L,PB,n1p:n1,n2p:n2,n1l,n2l,n3l,ang,diags:[],lin,perfil,Ep,A:Ar};
     if(PB!==0&&(tipo==='C'?s2<=0:(s1<=0||s2<=0)))throw new ErroPlan(a,lin,tipo==='C'?'com carga na base, o raio da base RB deve ser positivo':'com carga na base, os lados L e B devem ser positivos');
     els.push(e);porId.set(id,e)}
   if(!els.length)throw new Error(`Aba ${El.nome}: nenhum elemento preenchido.`);
@@ -348,14 +406,13 @@ function interpretar(abas){
     if(d1<0||d2<=d1)throw new ErroPlan(a,lin,`é preciso 0 ≤ D1 < D2 (D1 = ${d1}, D2 = ${d2})`);
     e.diags.push([d1,d2,f1,f2])}
   // Pontos
-  const Pt=corpo('pontos',true),pts=[],ids=new Set();
+  const Pt=corpo('pontos',false),pts=[],ids=new Set();
   Pt.ls.forEach(({lin,c},i)=>{const a=Pt.nome,C=COLS.pontos;
     const id=intCel(c[0],a,lin,C[0],i+1,0);
     if(ids.has(id))throw new ErroPlan(a,lin,`o ponto ${id} já foi definido`);ids.add(id);
     const s=intCel(c[4],a,lin,C[4],1);
     if(s>perfis.length)throw new ErroPlan(a,lin,`o perfil ${s} não existe (a aba Solo tem ${perfis.length})`);
     pts.push([numCel(c[1],a,lin,C[1]),numCel(c[2],a,lin,C[2]),numCel(c[3],a,lin,C[3]),s,id])});
-  if(!pts.length)throw new Error(`Aba ${Pt.nome}: nenhum ponto preenchido.`);
   return {obra,perfis,els,pts};
 }
 // CSV com seções #OBRA, #SOLO...
@@ -457,7 +514,8 @@ function paraTabelas(d){
   t.solo=[COLS.solo];d.perfis.forEach((p,i)=>p.forEach((c,j)=>t.solo.push([i+1,j+1,c[0],c[1],c[2]])));
   t.elementos=[COLS.elementos];t.atrito=[COLS.atrito];
   for(const e of d.els){
-    t.elementos.push(e.tipo==='C'?[e.id,'C',e.x,e.y,e.rs,e.rb,'',e.L,e.PB,e.n1p,e.n2p,e.n1l,'',e.n3l]:[e.id,'P',e.x,e.y,e.sl,e.sb,e.ang,e.L,e.PB,e.n1p,e.n2p,e.n1l,e.n2l,e.n3l]);
+    const ex=[e.perfil||1,e.Ep||'',e.A||''];
+    t.elementos.push(e.tipo==='C'?[e.id,'C',e.x,e.y,e.rs,e.rb,'',e.L,e.PB,e.n1p,e.n2p,e.n1l,'',e.n3l,...ex]:[e.id,'P',e.x,e.y,e.sl,e.sb,e.ang,e.L,e.PB,e.n1p,e.n2p,e.n1l,e.n2l,e.n3l,...ex]);
     for(const g of e.diags)t.atrito.push([e.id,...g])}
   t.pontos=[COLS.pontos,...d.pts.map(p=>[p[4],p[0],p[1],p[2],p[3]])];
   return t;
@@ -510,8 +568,9 @@ function discretizar(e){
 // Núcleo autossuficiente: roda na página e nos workers (o texto da função é copiado).
 function nucleo(){
   // Mindlin: w = P(1+ν)/(8πE(1−ν))·[k·A + (8(1−ν)²−k)·B + C], com k = 3−4ν e A, B, C só geométricos.
-  // compat=true usa o 4º termo como no SOILDEF: k·[(z+c)² − 2cz]/R2³ (correto: [k(z+c)² − 2cz]/R2³).
-  return function recalque(L,xp,yp,zp,perfil,compat){
+  // t4s=true usa o 4º termo como no SOILDEF: k·[(z+c)² − 2cz]/R2³ (correto: [k(z+c)² − 2cz]/R2³).
+  // neg=true despreza, por carga e por camada, a contribuição negativa (como no SOILDEF).
+  return function recalque(L,xp,yp,zp,perfil,t4s,neg){
     const cam=[];let zt=0;
     for(const[zb,E,nu]of perfil){if(zb>zp){const k=3-4*nu;cam.push([Math.max(zt,zp),zb,k,8*(1-nu)*(1-nu)-k,(1+nu)/(8*Math.PI*E*(1-nu))])}zt=zb}
     const nc=cam.length;if(!nc)return 0;
@@ -521,22 +580,22 @@ function nucleo(){
     for(let i=0;i<n;i+=4){
       const dx=L[i]-xp,dy=L[i+1]-yp,r2=dx*dx+dy*dy,c=L[i+2],P=L[i+3];
       for(let j=0;j<nz;j++){const z=Z[j],zm=z-c,zq=z+c,i1=1/Math.sqrt(r2+zm*zm),i2=1/Math.sqrt(r2+zq*zq),i23=i2*i2*i2,zq2=zq*zq;
-        if(compat){A[j]=i1+(zq2-2*c*z)*i23;Cq[j]=zm*zm*i1*i1*i1+6*c*z*zq2*i23*i2*i2}
+        if(t4s){A[j]=i1+(zq2-2*c*z)*i23;Cq[j]=zm*zm*i1*i1*i1+6*c*z*zq2*i23*i2*i2}
         else{A[j]=i1+zq2*i23;Cq[j]=zm*zm*i1*i1*i1+6*c*z*zq2*i23*i2*i2-2*c*z*i23}
         Bq[j]=i2}
       for(let j=0;j<nc;j++){const q=cam[j];let d=P*q[4]*(q[2]*(A[j]-A[j+1])+q[3]*(Bq[j]-Bq[j+1])+Cq[j]-Cq[j+1]);
-        if(compat&&d<0)d=0;w+=d}
+        if(neg&&d<0)d=0;w+=d}
     }
     return w;
   };
 }
 const recalque=nucleo();
 const FONTE_WORKER=`const recalque=(${nucleo.toString()})();
-onmessage=e=>{const{B,F,pts,perfis,compat}=e.data,out=[];let t=Date.now();
-for(let i=0;i<pts.length;i++){const p=pts[i],pf=perfis[p[3]-1];out.push([recalque(B,p[0],p[1],p[2],pf,compat),recalque(F,p[0],p[1],p[2],pf,compat)]);
+onmessage=e=>{const{B,F,pts,perfis,t4s,neg}=e.data,out=[];let t=Date.now();
+for(let i=0;i<pts.length;i++){const p=pts[i],pf=perfis[p[3]-1];out.push([recalque(B,p[0],p[1],p[2],pf,t4s,neg),recalque(F,p[0],p[1],p[2],pf,t4s,neg)]);
 if(Date.now()-t>100){t=Date.now();postMessage({n:i+1})}}
 postMessage({fim:out})}`;
-async function calcularTodos(d,compat,prog){
+async function calcularTodos(d,op,prog){
   const n=d.pts.length,nw=Math.max(1,Math.min(navigator.hardwareConcurrency||2,8,Math.ceil(n/4)));
   let url,wks=[];
   try{
@@ -546,14 +605,14 @@ async function calcularTodos(d,compat,prog){
       ps.push(new Promise((ok,err)=>{const wk=new Worker(url);wks.push(wk);
         wk.onmessage=e=>{if(e.data.fim){feito[w]=fim-ini;prog(feito.reduce((a,b)=>a+b,0),n);ok([ini,e.data.fim])}else{feito[w]=e.data.n;prog(feito.reduce((a,b)=>a+b,0),n)}};
         wk.onerror=ev=>{ev.preventDefault?.();err(new Error('worker'))};
-        wk.postMessage({B:d.B,F:d.F,pts:d.pts.slice(ini,fim),perfis:d.perfis,compat})}))}
+        wk.postMessage({B:d.B,F:d.F,pts:d.pts.slice(ini,fim),perfis:d.perfis,t4s:op.t4s,neg:op.neg})}))}
     const partes=await Promise.all(ps),out=new Array(n);
     for(const[ini,arr]of partes)arr.forEach((v,k)=>{out[ini+k]=v});
     return {out,nw:ps.length};
   }catch(e){
     // sem workers (navegador antigo ou bloqueado): calcula na própria página
     const out=[];let tp=performance.now();
-    for(let i=0;i<n;i++){const p=d.pts[i],pf=d.perfis[p[3]-1];out.push([recalque(d.B,p[0],p[1],p[2],pf,compat),recalque(d.F,p[0],p[1],p[2],pf,compat)]);
+    for(let i=0;i<n;i++){const p=d.pts[i],pf=d.perfis[p[3]-1];out.push([recalque(d.B,p[0],p[1],p[2],pf,op.t4s,op.neg),recalque(d.F,p[0],p[1],p[2],pf,op.t4s,op.neg)]);
       if(performance.now()-tp>60){tp=performance.now();prog(i+1,n);await new Promise(r=>setTimeout(r,0))}}
     return {out,nw:0};
   }finally{wks.forEach(w=>w.terminate());if(url)URL.revokeObjectURL(url)}
@@ -562,7 +621,7 @@ async function calcularTodos(d,compat,prog){
 // ================================================================= estado e interface
 const $=id=>document.getElementById(id);
 const NOMES=['OBRA','SOLO','CARGA','PONTOS'],TX={},NM={};
-let fonte=null,plan=null,dados=null,res=null,cmpRes=null;
+let fonte=null,plan=null,dados=null,res=null,resTopo=null,cmpRes=null;
 $('files').innerHTML=NOMES.map(n=>`<div class="file"><label class="btn sm">${n}<input type="file" id="f${n}" accept=".dat,.DAT,.txt"></label><span id="s${n}">${n==='OBRA'?'opcional':'não carregado'}</span></div>`).join('');
 const lerArq=f=>new Promise((ok,err)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>err(r.error);r.readAsText(f,'ISO-8859-1')});
 const usarDAT=()=>{if(fonte!=='dat'){fonte='dat';plan=null;$('sPlan').textContent='Nenhuma planilha carregada.';$('sPlan').className='st'}};
@@ -604,7 +663,7 @@ function obterEntrada(){
 }
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function atualizar(){
-  res=null;$('sRes').hidden=true;$('msgCalc').textContent='';$('legend').hidden=true;
+  res=null;resTopo=null;$('sRes').hidden=true;$('sTopo').hidden=true;$('msgCalc').textContent='';$('legend').hidden=true;
   for(const n of NOMES){const s=$('s'+n);if(TX[n]!=null){s.textContent=NM[n];s.className='ok'}}
   const m=$('msgLer');m.className='msg';m.textContent='';dados=null;$('pObra').hidden=true;$('rowExp').hidden=true;
   try{
@@ -620,37 +679,70 @@ function atualizar(){
       $('rowExp').hidden=false;
     }
   }catch(err){m.className='msg err';m.textContent=err.message;dados=null}
-  $('bCalc').disabled=!dados;kpis();desenhar();
+  $('bCalc').disabled=!dados;kpis();desenhar();preparaIso();
 }
 const fmt=(v,d=2)=>v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
 const fmtI=v=>v.toLocaleString('pt-BR');
 function kpis(){
   const d=dados,it=d?[[fmtI(d.els.length),'elementos'],[fmtI(d.pts.length),'pontos'],[Math.max(...d.perfis.map(p=>p.length)),'camadas (máx.)'],[d.perfis.length,'perfis'],[fmtI(d.nB+d.nF),'cargas pontuais']]:[['—','elementos'],['—','pontos'],['—','camadas'],['—','perfis']];
-  if(res){const mx=res.reduce((a,r)=>r[7]>a[7]?r:a);it.push([fmt(mx[7],3),`W total máx. (ponto ${mx[0]})`])}
+  if(res&&res.length){const mx=res.reduce((a,r)=>r[7]>a[7]?r:a);it.push([fmt(mx[7],3),`W total máx. (ponto ${mx[0]})`])}
+  if(resTopo&&resTopo.length){const mx=resTopo.reduce((a,r)=>r.wt>a.wt?r:a);it.push([fmt(mx.wt,3),`W topo máx. (elem. ${mx.id})`])}
   $('kpis').innerHTML=it.map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
 }
 
 // ================================================================= cálculo
+const opcoes=()=>({t4s:$('t4Soildef').checked,neg:$('optNeg').checked});
+const descModo=o=>o.t4s&&o.neg?'compatível com o SOILDEF':`4º termo ${o.t4s?'do SOILDEF':'correto'}, ${o.neg?'sem':'com'} contribuições negativas`;
+const numCampo=id=>{const s=String($(id).value).trim().replace(',','.');return s===''?NaN:Number(s)};
+function centro(e){if(e.tipo==='C')return[e.x,e.y];const a=e.ang*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);return[e.x+e.sl/2*ux-e.sb/2*uy,e.y+e.sl/2*uy+e.sb/2*ux]}
+// Encurtamento elástico com cabeça em z = 0: δ = ∫N dz/(Ep·A) = [PB·L + ∫f(z)·z dz]/(Ep·A); Simpson é exato para f linear.
+function encurtamento(e,Epad){
+  const Ep=e.Ep>0?e.Ep:Epad,A=e.A>0?e.A:(e.tipo==='C'?Math.PI*(e.rs>0?e.rs:e.rb)**2:e.sl*e.sb);
+  let Fat=0,M=e.PB*e.L;
+  for(const[d1,d2,f1,f2]of e.diags){const h=d2-d1;if(!(h>0))continue;Fat+=(f1+f2)/2*h;M+=h/6*(f1*d1+(f1+f2)*(d1+d2)+f2*d2)}
+  return {P:e.PB+Fat,Ep,A,dl:Ep>0&&A>0?M/(Ep*A):0};
+}
 $('bCalc').addEventListener('click',async()=>{
-  if(!dados)return;const compat=$('mCompat').checked,d=dados,t0=performance.now();
+  if(!dados)return;const op=opcoes(),d=dados,t0=performance.now(),m=$('msgCalc');
+  const Epad=numCampo('optEp'),dz=numCampo('optDz');
+  if(!(Epad>0)){m.className='msg err';m.textContent='Informe o Ep padrão (kgf/cm²), maior que 0.';return}
+  if(!(dz>=0)){m.className='msg err';m.textContent='O ponto abaixo da base deve ser ≥ 0 cm.';return}
+  m.className='msg';
+  const pe=d.els.map(e=>{const[xc,yc]=centro(e);return[xc,yc,e.L+dz,e.perfil||1,e.id]}),todos=[...d.pts,...pe],np=d.pts.length;
   const b=$('bCalc'),pg=$('prog'),bar=pg.firstElementChild;b.disabled=true;pg.style.display='block';
-  $('msgCalc').textContent='Calculando…';
-  const {out,nw}=await calcularTodos(d,compat,(k,n)=>{bar.style.width=(100*k/n)+'%';$('msgCalc').textContent=`Calculando: ${fmtI(k)} de ${fmtI(n)} pontos…`});
-  if(d!==dados){b.disabled=!dados;pg.style.display='none';return}
-  res=d.pts.map((p,i)=>[p[4],p[0],p[1],p[2],p[3],out[i][0],out[i][1],out[i][0]+out[i][1]]);res.compat=compat;
-  b.disabled=false;pg.style.display='none';bar.style.width='0';
-  $('msgCalc').textContent=`Concluído em ${fmt((performance.now()-t0)/1000,1)} s (${compat?'compatível com o SOILDEF':'Mindlin correto'}; ${nw?nw+' núcleo(s)':'sem workers'}).`;
-  kpis();mostrarTabela();desenhar();
+  m.textContent='Calculando…';
+  const {out,nw}=await calcularTodos({B:d.B,F:d.F,perfis:d.perfis,pts:todos},op,(k,n)=>{bar.style.width=(100*k/n)+'%';m.textContent=`Calculando: ${fmtI(k)} de ${fmtI(n)} pontos e elementos…`});
+  b.disabled=!dados;pg.style.display='none';bar.style.width='0';
+  if(d!==dados)return;
+  res=d.pts.map((p,i)=>[p[4],p[0],p[1],p[2],p[3],out[i][0],out[i][1],out[i][0]+out[i][1]]);res.op=op;
+  resTopo=d.els.map((e,i)=>{const o=out[np+i],en=encurtamento(e,Epad),ws=o[0]+o[1];return{id:e.id,x:pe[i][0],y:pe[i][1],L:e.L,perfil:pe[i][3],P:en.P,Ep:en.Ep,A:en.A,wb:o[0],wf:o[1],ws,dl:en.dl,wt:ws+en.dl}});
+  resTopo.op=op;resTopo.dz=dz;triTopo=null;
+  m.textContent=`Concluído em ${fmt((performance.now()-t0)/1000,1)} s (${descModo(op)}; ${nw?nw+' núcleo(s)':'sem workers'}).`;
+  kpis();mostrarTabela();mostrarTopo();desenhar();desenharIso();
 });
+function mostrarTopo(){
+  $('sTopo').hidden=!resTopo;if(!resTopo)return;
+  const f5=v=>fmt(v,5);
+  $('tbTopo').innerHTML=resTopo.map(r=>`<tr><td>${r.id}</td><td>${fmt(r.x,1)}</td><td>${fmt(r.y,1)}</td><td>${fmt(r.L,0)}</td><td>${fmtI(Math.round(r.P))}</td><td>${f5(r.wb)}</td><td>${f5(r.wf)}</td><td>${f5(r.ws)}</td><td>${f5(r.dl)}</td><td><b>${f5(r.wt)}</b></td></tr>`).join('');
+  const mx=resTopo.reduce((a,r)=>r.wt>a.wt?r:a),mn=resTopo.reduce((a,r)=>r.wt<a.wt?r:a);
+  $('topoRes').textContent=`W solo no eixo de cada elemento, ${String(resTopo.dz).replace('.',',')} cm abaixo da base, devido a todos os elementos (${descModo(resTopo.op)}). W topo = W solo + encurtamento elástico. Varia de ${fmt(mn.wt,3)} cm (elemento ${mn.id}) a ${fmt(mx.wt,3)} cm (elemento ${mx.id}); diferença de ${fmt(mx.wt-mn.wt,3)} cm.`;
+}
+function csvTopo(){
+  const c=v=>String(+(+v).toPrecision(12)).replace('.',',');
+  const l=[`Recalque no topo dos elementos;${descModo(resTopo.op)};ponto ${c(resTopo.dz)} cm abaixo da base`,'Elemento;X centro (cm);Y centro (cm);Base (cm);Perfil;Carga no topo (kgf);Ep (kgf/cm²);Área (cm²);W solo ponta (cm);W solo atrito (cm);W solo (cm);Encurtamento elástico (cm);W topo (cm)',
+    ...resTopo.map(r=>[r.id,c(r.x),c(r.y),c(r.L),r.perfil,c(r.P),c(r.Ep),c(r.A),c(r.wb),c(r.wf),c(r.ws),c(r.dl),c(r.wt)].join(';'))];
+  baixar('recalque_topo_elementos.csv','﻿'+l.join('\r\n')+'\r\n','text/csv');
+}
+$('bTopoCsv').addEventListener('click',()=>resTopo&&csvTopo());
 function mostrarTabela(){
-  $('sRes').hidden=false;const temCmp=!!(cmpRes&&cmpRes.length);$('thCmp').hidden=!temCmp;
+  $('sRes').hidden=!res.length;const temCmp=!!(cmpRes&&cmpRes.length);$('thCmp').hidden=!temCmp;
   const f5=v=>fmt(v,5),f1=v=>fmt(v,1);let maxE=[0,0,0];
   const mapa=temCmp?new Map(cmpRes.map(o=>[o[0],o])):null;
   $('tb').innerHTML=res.map(r=>{let c='';
     if(temCmp){const o=mapa.get(r[0]);if(o){const e=[5,6,7].map((j,k)=>Math.abs(o[k+1])>1e-12?Math.abs(r[j]-o[k+1])/Math.abs(o[k+1]):0);e.forEach((v,k)=>{if(v>maxE[k])maxE[k]=v});c=`<td>${fmt((r[7]-o[3])/o[3]*100,4)}%</td>`}else c='<td>—</td>'}
     return `<tr><td>${r[0]}</td><td>${f1(r[1])}</td><td>${f1(r[2])}</td><td>${f1(r[3])}</td><td>${r[4]}</td><td>${f5(r[5])}</td><td>${f5(r[6])}</td><td><b>${f5(r[7])}</b></td>${c}</tr>`}).join('');
   const cp=$('cmp');cp.hidden=!temCmp;
-  if(temCmp)cp.textContent=`Comparação com o RESULTS.DAT carregado (${cmpRes.length} linhas): erro relativo máximo ${fmt(maxE[0]*100,4)}% na ponta, ${fmt(maxE[1]*100,4)}% no atrito e ${fmt(maxE[2]*100,4)}% no total.`+(res.compat?'':' Atenção: modo Mindlin correto, diferenças grandes são esperadas.');
+  if(temCmp)cp.textContent=`Comparação com o RESULTS.DAT carregado (${cmpRes.length} linhas): erro relativo máximo ${fmt(maxE[0]*100,4)}% na ponta, ${fmt(maxE[1]*100,4)}% no atrito e ${fmt(maxE[2]*100,4)}% no total.`+(res.op.t4s&&res.op.neg?'':' Atenção: formulação diferente da do original, diferenças são esperadas.');
   window.SOILDEF_ERRO_MAX=maxE;
 }
 
@@ -670,20 +762,30 @@ $('bDat').addEventListener('click',()=>baixar('RESULTS.DAT',res.map(r=>`${r[0]},
 $('bCsv').addEventListener('click',()=>{
   const c=v=>String(v).replace('.',',');
   const l=['Ponto;X (cm);Y (cm);Z (cm);Perfil;W ponta (cm);W atrito (cm);W total (cm)',...res.map(r=>[r[0],c(r[1]),c(r[2]),c(r[3]),r[4],c(r[5]),c(r[6]),c(r[7])].join(';'))];
-  baixar(`recalques_${res.compat?'soildef':'mindlin_correto'}.csv`,'﻿'+l.join('\r\n')+'\r\n','text/csv');
+  baixar(`recalques_pontos.csv`,'﻿'+l.join('\r\n')+'\r\n','text/csv');
 });
 
 // ================================================================= planta
 const VIR=['#fde725','#5ec962','#21918c','#3b528b','#440154'];
 function cor(t){t=Math.min(1,Math.max(0,t))*(VIR.length-1);const i=Math.min(VIR.length-2,Math.floor(t)),f=t-i,h=s=>[1,3,5].map(j=>parseInt(s.slice(j,j+2),16)),a=h(VIR[i]),b=h(VIR[i+1]);return `rgb(${a.map((v,k)=>Math.round(v+(b[k]-v)*f)).join(',')})`}
 const fig=$('fig'),tip=$('tip');
-function desenhar(){
-  fig.querySelector('svg')?.remove();$('figEmpty').hidden=!!dados;if(!dados){fig.style.height='';return}
-  const d=dados,m={l:56,r:16,t:16,b:40};
+function limites(d){
   let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
   const inc=(x,y)=>{if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y};
   for(const e of d.els){if(e.tipo==='C'){const s=Math.max(e.rb,e.rs);inc(e.x-s,e.y-s);inc(e.x+s,e.y+s)}else{const a=e.ang*Math.PI/180,u=[Math.cos(a),Math.sin(a)],w=[-u[1],u[0]];for(const[s,t]of[[0,0],[e.sl,0],[e.sl,e.sb],[0,e.sb]])inc(e.x+s*u[0]+t*w[0],e.y+s*u[1]+t*w[1])}}
   for(const p of d.pts)inc(p[0],p[1]);
+  return [x0,x1,y0,y1];
+}
+const passoNice=v=>{const p=10**Math.floor(Math.log10(v)),r=v/p;return (r<2?1:r<5?2:5)*p};
+function contorno(e,X,Y,cor){
+  if(e.tipo==='C')return `<circle cx="${X(e.x)}" cy="${Y(e.y)}" r="${Math.max(2,(e.diags.length?e.rs:e.rb)*Math.abs(X(1)-X(0))).toFixed(1)}" fill="none" stroke="${cor}" stroke-width="1.2" stroke-opacity=".7"/>`;
+  const a=e.ang*Math.PI/180,u=[Math.cos(a),Math.sin(a)],w=[-u[1],u[0]];
+  return `<polygon points="${[[0,0],[e.sl,0],[e.sl,e.sb],[0,e.sb]].map(([s,t])=>`${X(e.x+s*u[0]+t*w[0])},${Y(e.y+s*u[1]+t*w[1])}`).join(' ')}" fill="none" stroke="${cor}" stroke-width="1.2" stroke-opacity=".7"/>`;
+}
+function desenhar(){
+  fig.querySelector('svg')?.remove();$('figEmpty').hidden=!!dados;if(!dados){fig.style.height='';return}
+  const d=dados,m={l:56,r:16,t:16,b:40};
+  let [x0,x1,y0,y1]=limites(d);
   const pad=Math.max(x1-x0,y1-y0,100)*.04;x0-=pad;x1+=pad;y0-=pad;y1+=pad;
   const W=fig.clientWidth,H=Math.round(Math.min(600,Math.max(260,(W-m.l-m.r)*(y1-y0)/(x1-x0)+m.t+m.b)));
   if(fig.clientHeight!==H)fig.style.height=H+'px';
@@ -712,6 +814,193 @@ fig.addEventListener('mousemove',e=>{const i=e.target.dataset?.i;if(i==null){tip
   tip.style.display='block';tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=(e.clientY+14)+'px'});
 fig.addEventListener('mouseleave',()=>tip.style.display='none');
 let larg=0;const ro=new ResizeObserver(()=>{const w=fig.clientWidth;if(w!==larg){larg=w;desenhar()}});ro.observe(fig);
+
+// ================================================================= isovalores
+const figI=$('figIso'),cvI=$('cvIso'),svI=$('svIso');let iso=null,isoVis=null,triTopo=null;
+const sonda=document.createElement('span');sonda.style.display='none';document.body.appendChild(sonda);
+const corCSS=v=>{sonda.style.color=`var(${v})`;return getComputedStyle(sonda).color};
+// marching squares: segmentos [[gi,gj],[gi,gj]] em coordenadas da malha
+const TAB={1:[[3,0]],2:[[0,1]],3:[[3,1]],4:[[1,2]],6:[[0,2]],7:[[3,2]],8:[[2,3]],9:[[0,2]],11:[[1,2]],12:[[3,1]],13:[[0,1]],14:[[3,0]]};
+function isolinha(v,nx,ny,L){
+  const sg=[],N1=nx+1;
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    const a=v[j*N1+i],b=v[j*N1+i+1],c=v[(j+1)*N1+i+1],d=v[(j+1)*N1+i];
+    const id=(a>=L?1:0)|(b>=L?2:0)|(c>=L?4:0)|(d>=L?8:0);if(id===0||id===15)continue;
+    const t=(p,q)=>q===p?.5:(L-p)/(q-p),E=[[i+t(a,b),j],[i+1,j+t(b,c)],[i+t(d,c),j+1],[i,j+t(a,d)]];
+    let pr=TAB[id];
+    if(id===5)pr=(a+b+c+d)/4>=L?[[0,1],[2,3]]:[[3,0],[1,2]];
+    else if(id===10)pr=(a+b+c+d)/4>=L?[[3,0],[1,2]]:[[0,1],[2,3]];
+    for(const[p,q]of pr)sg.push([E[p],E[q]]);
+  }
+  return sg;
+}
+// Delaunay (Bowyer-Watson) para o mapa por elemento: P=[[x,y],...] -> triângulos [i,j,k]
+function delaunay(P){
+  const n=P.length;if(n<3)return[];
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;for(const[x,y]of P){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  const D=Math.max(x1-x0,y1-y0,1)*50,cx=(x0+x1)/2,cy=(y0+y1)/2,V=P.concat([[cx-D,cy-D],[cx+D,cy-D],[cx,cy+D]]);
+  const circ=(a,b,c)=>{const[ax,ay]=V[a],[bx,by]=V[b],[qx,qy]=V[c],d=2*(ax*(by-qy)+bx*(qy-ay)+qx*(ay-by));
+    if(Math.abs(d)<1e-12)return{a,b,c,x:0,y:0,r2:Infinity};
+    const A2=ax*ax+ay*ay,B2=bx*bx+by*by,C2=qx*qx+qy*qy,ux=(A2*(by-qy)+B2*(qy-ay)+C2*(ay-by))/d,uy=(A2*(qx-bx)+B2*(ax-qx)+C2*(bx-ax))/d;
+    return{a,b,c,x:ux,y:uy,r2:(ax-ux)**2+(ay-uy)**2}};
+  let T=[circ(n,n+1,n+2)];
+  for(let i=0;i<n;i++){const[px,py]=V[i],ruins=[],bons=[];
+    for(const t of T)((px-t.x)**2+(py-t.y)**2<t.r2*(1-1e-10)?ruins:bons).push(t);
+    const borda=new Map();
+    for(const t of ruins)for(const[u,w]of[[t.a,t.b],[t.b,t.c],[t.c,t.a]]){const k=u<w?u+','+w:w+','+u;borda.set(k,borda.has(k)?null:[u,w])}
+    T=bons;for(const e of borda.values())if(e)T.push(circ(e[0],e[1],i))}
+  const s2=(Math.max(x1-x0,y1-y0)||1)**2;
+  return T.filter(t=>t.a<n&&t.b<n&&t.c<n).map(t=>[t.a,t.b,t.c]).filter(([a,b,c])=>Math.abs((V[b][0]-V[a][0])*(V[c][1]-V[a][1])-(V[c][0]-V[a][0])*(V[b][1]-V[a][1]))>1e-9*s2);
+}
+function preparaIso(){
+  iso=null;triTopo=null;$('sIso').hidden=!dados;$('msgIso').textContent='';$('msgIso').className='msg';
+  if(dados){
+    let zb;if(dados.pts.length){const cnt=new Map();for(const p of dados.pts)cnt.set(p[2],(cnt.get(p[2])||0)+1);let nb=0;for(const[z,n]of cnt)if(n>nb){zb=z;nb=n}}
+    else zb=Math.max(...dados.els.map(e=>e.L))+1;
+    $('isoZ').value=zb;$('isoPerfil').max=dados.perfis.length;
+    const s=+$('isoPerfil').value;if(!(Number.isInteger(s)&&s>=1&&s<=dados.perfis.length))$('isoPerfil').value=1}
+  ajustaFonte();
+}
+const GRANDEZAS={topo:[['wt','W topo'],['ws','W solo'],['dl','Encurtamento elástico']],malha:[['wtot','W total'],['wb','W ponta'],['wf','W atrito']]};
+function ajustaFonte(){
+  const f=$('isoFonte').value,topo=f==='topo';
+  for(const el of document.querySelectorAll('.soMalha'))el.hidden=topo;
+  const atual=$('isoQ').value;$('isoQ').innerHTML=GRANDEZAS[f].map(([v,t])=>`<option value="${v}">${t}</option>`).join('');
+  if(GRANDEZAS[f].some(o=>o[0]===atual))$('isoQ').value=atual;
+  $('isoHint').textContent=topo?'Curvas de igual recalque traçadas só com os valores no topo de cada elemento, nas coordenadas X-Y do seu centro (triangulação de Delaunay com interpolação linear, dentro do contorno do grupo). Os valores vêm do botão Calcular.'
+    :'Recalque do solo numa malha regular em planta, na profundidade z. Use z abaixo das pontas (por exemplo, 1 cm abaixo) para que os nós não caiam sobre as cargas.';
+  $('msgIso').textContent=topo?'':(iso?$('msgIso').textContent:'');
+  desenharIso();
+}
+$('isoFonte').addEventListener('change',ajustaFonte);
+$('bIso').addEventListener('click',async()=>{
+  if(!dados)return;const d=dados,m=$('msgIso');m.className='msg';
+  const z=numCampo('isoZ'),s=+$('isoPerfil').value,n=+$('isoRes').value;
+  if(!(z>=0)){m.className='msg err';m.textContent='Informe a profundidade z (cm), maior ou igual a 0.';return}
+  if(!Number.isInteger(s)||s<1||s>d.perfis.length){m.className='msg err';m.textContent=`O perfil deve estar entre 1 e ${d.perfis.length}.`;return}
+  const[a0,a1,b0,b1]=limites(d),mg=Math.max(a1-a0,b1-b0,200)*.08,x0=a0-mg,x1=a1+mg,y0=b0-mg,y1=b1+mg,Lx=x1-x0,Ly=y1-y0;
+  const nx=Lx>=Ly?n:Math.max(8,Math.round(n*Lx/Ly)),ny=Lx>=Ly?Math.max(8,Math.round(n*Ly/Lx)):n,dx=Lx/nx,dy=Ly/ny,pts=[];
+  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++)pts.push([x0+i*dx,y0+j*dy,z,s,pts.length+1]);
+  const op=opcoes(),b=$('bIso'),pg=$('progIso'),bar=pg.firstElementChild,t0=performance.now();
+  b.disabled=true;pg.style.display='block';
+  const{out}=await calcularTodos({B:d.B,F:d.F,perfis:d.perfis,pts},op,(k,N)=>{bar.style.width=(100*k/N)+'%';m.textContent=`Calculando a malha: ${fmtI(k)} de ${fmtI(N)} nós…`});
+  b.disabled=false;pg.style.display='none';bar.style.width='0';
+  if(d!==dados)return;
+  const N=pts.length,wb=new Float64Array(N),wf=new Float64Array(N);out.forEach((o,k)=>{wb[k]=o[0];wf[k]=o[1]});
+  iso={nx,ny,x0,y0,dx,dy,wb,wf,z,s,op};
+  m.textContent=`Malha de ${nx+1} × ${ny+1} nós em z = ${String(z).replace('.',',')} cm, perfil ${s} (${descModo(op)}), calculada em ${fmt((performance.now()-t0)/1000,1)} s.`;
+  desenharIso();
+});
+const avisoIso=()=>{if(iso&&$('isoFonte').value==='malha')$('msgIso').textContent='Parâmetros alterados: clique em Calcular mapa para atualizar.'};
+for(const id of ['isoZ','isoPerfil','isoRes','t4Soildef','t4Correto','optNeg'])$(id).addEventListener('change',avisoIso);
+for(const id of ['t4Soildef','t4Correto','optNeg','optEp','optDz'])$(id).addEventListener('change',()=>{if(resTopo)$('msgCalc').textContent='Opções alteradas: clique em Calcular para atualizar os resultados.'});
+for(const id of ['isoQ','isoEq'])$(id).addEventListener('input',()=>desenharIso());
+function vazioIso(msg){
+  $('isoEmpty').textContent=msg;$('isoEmpty').hidden=false;$('isoLeg').innerHTML='';$('isoTit').textContent='Curvas de isorrecalque';
+  figI.style.height='';cvI.width=cvI.height=0;svI.innerHTML='';isoVis=null;$('rowIsoExp').hidden=true;
+}
+function desenharIso(){
+  if(!dados)return vazioIso('');
+  const q=$('isoQ').value,nome=(GRANDEZAS.topo.concat(GRANDEZAS.malha).find(o=>o[0]===q)||['',''])[1];
+  if($('isoFonte').value==='topo'){
+    if(!resTopo)return vazioIso('Clique em Calcular (painel Formulação) para obter o recalque no topo dos elementos.');
+    if(!triTopo){const vis=new Map(),P=[],R=[];
+      for(const r of resTopo){const k=r.x.toFixed(3)+','+r.y.toFixed(3);if(!vis.has(k)){vis.set(k,1);P.push([r.x,r.y]);R.push(r)}}
+      triTopo={P,R,T:delaunay(P)}}
+    const{P,R,T}=triTopo;
+    if(!T.length)return vazioIso('São necessários pelo menos 3 elementos que não estejam todos numa mesma linha.');
+    const v=Float64Array.from(R,r=>r[q]);
+    let[x0,x1,y0,y1]=limites({els:dados.els,pts:[]});const pad=Math.max(x1-x0,y1-y0,100)*.05;
+    const bary=(t,x,y)=>{const[a,b,c]=t,[ax,ay]=P[a],[bx,by]=P[b],[cx,cy]=P[c],d=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy),l1=((by-cy)*(x-cx)+(cx-bx)*(y-cy))/d,l2=((cy-ay)*(x-cx)+(ax-cx)*(y-cy))/d;return[l1,l2,1-l1-l2]};
+    return desenharMapa({x0:x0-pad,x1:x1+pad,y0:y0-pad,y1:y1+pad,vals:v,
+      titulo:`Isovalores no topo dos elementos: ${nome}`,marcas:R.map(r=>[r.x,r.y]),
+      pintar(Q){for(const t of T){const xs=t.map(i=>Q.X(P[i][0])*Q.dpr),ys=t.map(i=>Q.Y(P[i][1])*Q.dpr);
+        const pa=Math.max(0,Math.floor(Math.min(...xs))),pb=Math.min(Q.cw-1,Math.ceil(Math.max(...xs))),qa=Math.max(0,Math.floor(Math.min(...ys))),qb=Math.min(Q.ch-1,Math.ceil(Math.max(...ys)));
+        const d=(ys[1]-ys[2])*(xs[0]-xs[2])+(xs[2]-xs[1])*(ys[0]-ys[2]);if(Math.abs(d)<1e-12)continue;
+        for(let py=qa;py<=qb;py++)for(let px=pa;px<=pb;px++){const x=px+.5,y=py+.5,l1=((ys[1]-ys[2])*(x-xs[2])+(xs[2]-xs[1])*(y-ys[2]))/d,l2=((ys[2]-ys[0])*(x-xs[2])+(xs[0]-xs[2])*(y-ys[2]))/d,l3=1-l1-l2;
+          if(l1<-1e-6||l2<-1e-6||l3<-1e-6)continue;Q.pinta(px,py,l1*v[t[0]]+l2*v[t[1]]+l3*v[t[2]])}}},
+      segs(L){const sg=[];for(const t of T){const p=[];
+        for(const[i,j]of[[t[0],t[1]],[t[1],t[2]],[t[2],t[0]]]){const a=v[i],b=v[j];if((a>=L)!==(b>=L)){const s=(L-a)/(b-a);p.push([P[i][0]+s*(P[j][0]-P[i][0]),P[i][1]+s*(P[j][1]-P[i][1])])}}
+        if(p.length===2)sg.push(p)}return sg},
+      amostra(x,y){for(const t of T){const l=bary(t,x,y);if(l[0]>=-1e-9&&l[1]>=-1e-9&&l[2]>=-1e-9)return l[0]*v[t[0]]+l[1]*v[t[1]]+l[2]*v[t[2]]}return NaN}});
+  }
+  if(!iso)return vazioIso('Escolha a profundidade e clique em Calcular mapa.');
+  const{nx,ny,x0,y0,dx,dy}=iso,N=(nx+1)*(ny+1),N1=nx+1,v=new Float64Array(N);
+  for(let k=0;k<N;k++)v[k]=q==='wb'?iso.wb[k]:q==='wf'?iso.wf[k]:iso.wb[k]+iso.wf[k];
+  const bil=(x,y)=>{const gi=Math.min(nx-1e-9,Math.max(0,(x-x0)/dx)),gj=Math.min(ny-1e-9,Math.max(0,(y-y0)/dy)),i=Math.floor(gi),j=Math.floor(gj),ti=gi-i,tj=gj-j;
+    return (v[j*N1+i]*(1-ti)+v[j*N1+i+1]*ti)*(1-tj)+(v[(j+1)*N1+i]*(1-ti)+v[(j+1)*N1+i+1]*ti)*tj};
+  const x1=x0+nx*dx,y1=y0+ny*dy;
+  desenharMapa({x0,x1,y0,y1,vals:v,titulo:`Isorrecalques: ${nome} em z = ${String(iso.z).replace('.',',')} cm`,marcas:dados.pts.map(p=>[p[0],p[1]]),
+    pintar(Q){const pa=Math.max(0,Math.floor(Q.X(x0)*Q.dpr)),pb=Math.min(Q.cw,Math.ceil(Q.X(x1)*Q.dpr)),qa=Math.max(0,Math.floor(Q.Y(y1)*Q.dpr)),qb=Math.min(Q.ch,Math.ceil(Q.Y(y0)*Q.dpr));
+      for(let py=qa;py<qb;py++){const yy=Q.yw((py+.5)/Q.dpr);for(let px=pa;px<pb;px++)Q.pinta(px,py,bil(Q.xw((px+.5)/Q.dpr),yy))}},
+    segs(L){return isolinha(v,nx,ny,L).map(([p,r])=>[[x0+p[0]*dx,y0+p[1]*dy],[x0+r[0]*dx,y0+r[1]*dy]])},
+    amostra(x,y){return x<x0||x>x1||y<y0||y>y1?NaN:bil(x,y)}});
+}
+// Desenho comum aos dois mapas: faixas de cor (canvas), curvas e rótulos (SVG)
+function desenharMapa(cfg){
+  const{x0,x1,y0,y1,vals:v}=cfg,N=v.length,m={l:56,r:16,t:16,b:40};
+  const W=figI.clientWidth;if(!W)return;
+  $('isoEmpty').hidden=true;$('rowIsoExp').hidden=false;
+  const H=Math.round(Math.min(640,Math.max(300,(W-m.l-m.r)*(y1-y0)/(x1-x0)+m.t+m.b)));
+  if(figI.clientHeight!==H)figI.style.height=H+'px';
+  const k=Math.min((W-m.l-m.r)/(x1-x0),(H-m.t-m.b)/(y1-y0)),ox=m.l+((W-m.l-m.r)-(x1-x0)*k)/2,oy=m.t+((H-m.t-m.b)-(y1-y0)*k)/2;
+  const X=x=>+(ox+(x-x0)*k).toFixed(1),Y=y=>+(oy+(y1-y)*k).toFixed(1);
+  // níveis: escala até o percentil 99 para que picos isolados não achatem o mapa
+  const srt=Float64Array.from(v).sort(),lo=srt[0],vmax=srt[N-1],hi=Math.max(srt[Math.floor(.99*(N-1))],lo+1e-9);
+  let eq=numCampo('isoEq');if(!(eq>0))eq=passoNice((hi-lo)/10);
+  while((hi-lo)/eq>40)eq*=2;
+  let dec=0;while(dec<6&&Math.abs(eq*10**dec-Math.round(eq*10**dec))>1e-6)dec++;
+  const L0=Math.ceil(lo/eq-1e-9)*eq,niv=[];for(let L=L0;L<=hi+1e-12;L+=eq)niv.push(+L.toPrecision(12));
+  const nb=niv.length+1,cores=[...Array(nb)].map((_,b)=>cor(nb>1?b/(nb-1):0)),rgb=cores.map(c=>c.match(/\d+/g).map(Number));
+  const banda=val=>{const b=Math.floor((val-L0)/eq+1e-9)+1;return b<0?0:b>nb-1?nb-1:b};
+  const ctx=cvI.getContext('2d'),dpr=Math.min(2,window.devicePixelRatio||1);cvI.width=Math.round(W*dpr);cvI.height=Math.round(H*dpr);
+  const img=ctx.createImageData(cvI.width,cvI.height),px=img.data;
+  cfg.pintar({X,Y,dpr,cw:cvI.width,ch:cvI.height,xw:sx=>x0+(sx-ox)/k,yw:sy=>y1-(sy-oy)/k,
+    pinta(pq,py,val){const c=rgb[banda(val)],o=(py*cvI.width+pq)*4;px[o]=c[0];px[o+1]=c[1];px[o+2]=c[2];px[o+3]=255}});
+  ctx.putImageData(img,0,0);
+  const ink=corCSS('--ink'),mut=corCSS('--mut'),bgc=corCSS('--bg'),rule=corCSS('--rule');
+  const tx=(x,y,s,anc,c,peso)=>`<text x="${x}" y="${y}" text-anchor="${anc}" style="font:${peso||400} 13px Inter,Arial,sans-serif;fill:${c};paint-order:stroke;stroke:${bgc};stroke-width:4px;stroke-linejoin:round">${s}</text>`;
+  const g=[],nT=W<520?4:7,sx=passoNice((x1-x0)/nT),sy=passoNice((y1-y0)/Math.max(3,Math.round(nT*(y1-y0)/(x1-x0))));
+  for(let t=Math.ceil(x0/sx)*sx;t<=x1;t+=sx)g.push(tx(X(t),Y(y0)+18,+t.toPrecision(12),'middle',mut));
+  for(let t=Math.ceil(y0/sy)*sy;t<=y1;t+=sy)g.push(tx(X(x0)-6,Y(t)+4,+t.toPrecision(12),'end',mut));
+  g.push(tx(X(x1),Y(y0)+34,'x (cm)','end',mut));
+  g.push(`<rect x="${X(x0)}" y="${Y(y1)}" width="${((x1-x0)*k).toFixed(1)}" height="${((y1-y0)*k).toFixed(1)}" fill="none" stroke="${rule}"/>`);
+  for(const e of dados.els)g.push(contorno(e,X,Y,'#ffffff'));
+  const rot=[];
+  for(const L of niv){const sg=cfg.segs(L);if(!sg.length)continue;
+    let dp='';for(const[p,r]of sg)dp+=`M${X(p[0])} ${Y(p[1])}L${X(r[0])} ${Y(r[1])}`;
+    g.push(`<path d="${dp}" fill="none" stroke="#0d0f14" stroke-width="1" stroke-opacity=".75"/>`);
+    let best=null,bd=-1;const st=Math.max(1,Math.floor(sg.length/80));
+    for(let s2=0;s2<sg.length;s2+=st){const[p,r]=sg[s2],mx=X((p[0]+r[0])/2),my=Y((p[1]+r[1])/2);
+      if(mx<X(x0)+26||mx>X(x1)-26||my<Y(y1)+12||my>Y(y0)-12)continue;
+      let dm=1e9;for(const o of rot)dm=Math.min(dm,Math.hypot(o[0]-mx,o[1]-my));if(dm>bd){bd=dm;best=[mx,my]}}
+    if(best&&bd>45){rot.push(best);g.push(tx(best[0],best[1]+4,fmt(L,dec),'middle',ink,600))}}
+  for(const p of cfg.marcas)g.push(`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="2.2" fill="${ink}" stroke="${bgc}" stroke-width=".8"/>`);
+  svI.setAttribute('viewBox',`0 0 ${W} ${H}`);svI.innerHTML=g.join('');
+  isoVis={amostra:cfg.amostra,x0,y1,ox,oy,k,W,H,bgc,ink};
+  $('isoTit').textContent=cfg.titulo;
+  $('isoLeg').innerHTML=`<span>${fmt(lo,Math.max(dec,2))}</span><span class="sw">${cores.map(c=>`<i style="background:${c}"></i>`).join('')}</span><span>${fmt(hi,Math.max(dec,2))} cm</span><span>· equidistância ${fmt(eq,dec)} cm · máximo ${fmt(vmax,3)} cm</span>`;
+}
+figI.addEventListener('mousemove',e=>{const V=isoVis;if(!V){tip.style.display='none';return}
+  const r=figI.getBoundingClientRect(),xx=V.x0+(e.clientX-r.left-V.ox)/V.k,yy=V.y1-(e.clientY-r.top-V.oy)/V.k,val=V.amostra(xx,yy);
+  if(!Number.isFinite(val)){tip.style.display='none';return}
+  tip.textContent=`x ${fmt(xx,0)} · y ${fmt(yy,0)} · ${fmt(val,4)} cm`;tip.style.display='block';
+  tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=(e.clientY+14)+'px'});
+figI.addEventListener('mouseleave',()=>tip.style.display='none');
+$('bIsoPng').addEventListener('click',()=>{const V=isoVis;if(!V)return;
+  const c=document.createElement('canvas');c.width=cvI.width;c.height=cvI.height+Math.round(28*cvI.width/V.W);const x=c.getContext('2d'),f=cvI.width/V.W,top=c.height-cvI.height;
+  x.fillStyle=V.bgc;x.fillRect(0,0,c.width,c.height);x.fillStyle=V.ink;x.font=`600 ${15*f}px Inter,Arial,sans-serif`;x.fillText($('isoTit').textContent,12*f,19*f);
+  x.drawImage(cvI,0,top);
+  const s=`<svg xmlns="http://www.w3.org/2000/svg" width="${cvI.width}" height="${cvI.height}" viewBox="0 0 ${V.W} ${V.H}">${svI.innerHTML}</svg>`,im=new Image(),u=URL.createObjectURL(new Blob([s],{type:'image/svg+xml'}));
+  im.onload=()=>{x.drawImage(im,0,top,cvI.width,cvI.height);URL.revokeObjectURL(u);c.toBlob(b=>baixarBlob('isovalores.png',b),'image/png')};im.src=u});
+$('bIsoCsv').addEventListener('click',()=>{
+  if($('isoFonte').value==='topo'){if(resTopo)csvTopo();return}
+  if(!iso)return;const c=v=>String(+v.toPrecision(10)).replace('.',',');
+  const l=[`Malha em z = ${c(iso.z)} cm;perfil ${iso.s};${descModo(iso.op)}`,'X (cm);Y (cm);W ponta (cm);W atrito (cm);W total (cm)'];
+  for(let j=0;j<=iso.ny;j++)for(let i=0;i<=iso.nx;i++){const k=j*(iso.nx+1)+i;l.push([c(iso.x0+i*iso.dx),c(iso.y0+j*iso.dy),c(iso.wb[k]),c(iso.wf[k]),c(iso.wb[k]+iso.wf[k])].join(';'))}
+  baixar('malha_recalques.csv','﻿'+l.join('\r\n')+'\r\n','text/csv')});
+let largI=0;const roI=new ResizeObserver(()=>{const w=figI.clientWidth;if(w!==largI){largI=w;desenharIso()}});roI.observe(figI);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{desenhar();desenharIso()});
 atualizar();
 window.SOILDEF_TESTE={interpretar,lerXLSX,arquivoXLSX,MODELO};
 }
