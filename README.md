@@ -27,6 +27,21 @@ Reimplementação do **SOILDEF 3.0** ("Soil Deformation Program", P.C. Aoki e N.
 
 A aba Pontos é opcional. Sem pontos, a página calcula só o recalque no topo dos elementos.
 
+### Revisão dos dados de entrada
+
+Depois de carregar os dados, a seção **Revisão dos dados de entrada** mostra cada aba (Obra, Solo, Sondagens, Estacas ou Elementos, Atrito e Pontos) numa tabela que pode ser editada:
+
+- **Edição:** os valores são alterados direto nas células. Solo, tipo de estaca e tipo C/P têm lista de opções. O botão **+ Linha** acrescenta uma cópia da última linha, com o número seguinte (elementos e pontos), a camada seguinte (solo) ou 1 m abaixo (sondagens). O **×** exclui a linha, e o campo de filtro mostra só as linhas que contêm o texto digitado.
+- **Conferência:** a página confere os dados enquanto você digita, com a mesma leitura e as mesmas mensagens das planilhas. A coluna Linha corresponde ao número citado no erro, e a linha com erro fica destacada.
+- **Aplicar:** **Aplicar alterações** passa a usar os dados editados no cálculo e descarta os resultados anteriores. **Descartar** volta aos dados aplicados. Para guardar a versão editada, use "Dados atuais em planilha".
+- **Planilha com erro:** se a planilha carregada tiver erro, ela abre na revisão, na aba do erro, para ser corrigida na própria página.
+- **Indicadores:** número de elementos, carga total no topo, faixa de comprimentos, sondagens, perfis, camadas e pontos.
+- **Gráficos:** acompanham a aba aberta e as alterações ainda não aplicadas.
+  - Solo: perfis de cálculo com o E de cada camada (cor em escala logarítmica) e o ν.
+  - Sondagens: tipo de solo e NSPT por metro, com a profundidade da ponta das estacas que usam cada sondagem.
+  - Estacas, Elementos e Atrito: o perfil do elemento selecionado, com o E do perfil, a sondagem, o elemento entre o topo e a base, o diagrama de atrito e o esforço normal ao longo do fuste. Nas estacas com sondagem aparecem também R lateral, R ponta e FS.
+- **Planta:** clicar numa linha destaca o elemento ou o ponto na planta. Clicar num elemento ou ponto da planta abre a sua linha na revisão.
+
 ### Capacidade de carga pelas sondagens SPT
 
 Em vez de informar a carga na base e os diagramas de atrito, uma estaca circular pode ser calculada a partir de uma sondagem:

@@ -93,6 +93,39 @@ tbody tr:hover{background:var(--zone)}
 .notes h3{font-size:17px;color:var(--ink);margin-bottom:6px}
 .notes p{margin:0 0 8px}
 footer{border-top:1px solid var(--rule);font-size:13px;color:var(--mut)}
+/* revisão e edição dos dados de entrada */
+:root{--s-areia:light-dark(#f47230,#e76624);--s-silte:light-dark(#00b894,#00a888);--s-argila:light-dark(#257de0,#338ced);--hl:light-dark(#d6246e,#ff5fa2)}
+.edtabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--rule);margin-bottom:10px}
+.edtabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--mut);min-height:38px;padding:6px 14px}
+.edtabs button:hover{background:var(--zone)}
+.edtabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--co2);font-weight:600}
+.edtabs .n{font-size:12px;color:var(--mut);margin-left:6px;font-weight:400}
+.edtabs .x{color:var(--err);margin-left:4px}
+.edbody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,520px);gap:16px;align-items:start}
+.edbody.so{grid-template-columns:minmax(0,1fr)}
+@media(max-width:1060px){.edbody{grid-template-columns:minmax(0,1fr)}}
+#edFiltro{font:15px Inter,sans-serif;padding:7px 10px;border:1px solid var(--rule);border-radius:4px;background:var(--bg);color:var(--ink);min-height:34px;width:12em}
+table.edt td{padding:0;border-right:1px solid color-mix(in srgb,var(--rule) 50%,transparent)}
+table.edt th{font-size:13px;white-space:normal;vertical-align:bottom;min-width:5.5em;line-height:1.25}
+table.edt th:first-child,table.edt th:last-child{min-width:0}
+table.edt input,table.edt select{border:0;border-radius:0;background:transparent;font:14px Inter,sans-serif;font-variant-numeric:tabular-nums;padding:6px 8px;width:100%;min-width:5.5em;min-height:32px;text-align:right;color:var(--ink)}
+table.edt select{text-align:left;min-width:9em}
+table.edt input:focus,table.edt select:focus{outline:2px solid var(--co2);outline-offset:-2px;background:var(--bg)}
+table.edt td.mod input,table.edt td.mod select{background:color-mix(in srgb,#f2a600 20%,transparent)}
+table.edt td.ro{padding:6px 10px;text-align:left;color:var(--mut)}
+table.edt td.ln{color:var(--mut);font-size:12px;padding:0 8px}
+table.edt tr.sel td.ln{box-shadow:inset 3px 0 0 var(--co2);color:var(--ink);font-weight:600}
+table.edt tr.err td{background:color-mix(in srgb,var(--err) 14%,transparent)}
+table.edt button.del{border:0;min-height:30px;padding:2px 10px;color:var(--mut);background:none;font-size:16px}
+table.edt button.del:hover{color:var(--err)}
+.edchart{border:1px solid var(--rule);border-radius:6px;padding:12px 14px;background:var(--bg);overflow-x:auto}
+.edchart h3{font-size:16px;margin:0 0 4px}
+.edchart .cmp{margin:0 0 8px}
+.edchart svg{display:block;max-width:none}
+.edleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mut);margin:8px 0 0}
+.edleg i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.edleg .grad{width:90px;height:10px;background:linear-gradient(90deg,#e9e4fc,#3d2b99)}
+.fig svg .hl{stroke:var(--hl)!important;stroke-width:3.5!important;opacity:1!important}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 5px}.fig{height:340px}}
 </style>
 </head>
@@ -169,6 +202,26 @@ footer{border-top:1px solid var(--rule);font-size:13px;color:var(--mut)}
   </div>
 </div>
 </div></main>
+
+<section class="band" id="sEd" hidden style="padding-top:0"><div class="wrap">
+  <div class="tabhead">
+    <h2 style="margin:0">Revisão dos dados de entrada</h2>
+    <div class="row" style="margin:0;align-items:center">
+      <input id="edFiltro" type="search" placeholder="Filtrar linhas…" aria-label="Filtrar linhas da tabela">
+      <button id="edAdd" class="sm" type="button">+ Linha</button>
+      <button id="edDesc" class="sm" type="button" disabled>Descartar</button>
+      <button id="edApl" class="sm main" type="button" disabled>Aplicar alterações</button>
+    </div>
+  </div>
+  <p class="hint">Edite os valores direto nas células. A página confere os dados enquanto você digita, e os gráficos acompanham as alterações. <b>Aplicar alterações</b> passa a usá-los no cálculo e descarta os resultados anteriores. Para guardar a versão editada, use "Dados atuais em planilha" (.xlsx ou .csv). Clique numa linha de elemento, ou num elemento da planta, para ver o seu perfil.</p>
+  <div class="kpis" id="edKpis"></div>
+  <div class="edtabs" id="edTabs" role="tablist"></div>
+  <div class="msg" id="edMsg" style="margin:0 0 10px"></div>
+  <div class="edbody" id="edBody">
+    <div class="scroll" id="edScroll" style="max-height:620px"><table class="edt" id="edTab"></table></div>
+    <div class="edchart" id="edGraf"></div>
+  </div>
+</div></section>
 
 <section class="band" id="sCap" hidden style="padding-top:0"><div class="wrap">
   <div class="tabhead">
@@ -608,12 +661,15 @@ async function lerXLSX(buf){
     abas[ch]={nome,linhas}}
   return abas;
 }
-async function lerPlanilha(f){
+// lê as abas sem interpretar (para que uma planilha com erro possa ser corrigida na página)
+async function lerAbas(f){
   const ext=f.name.split('.').pop().toLowerCase(),buf=await f.arrayBuffer();
-  if(ext==='csv'||ext==='txt')return interpretar(lerCSVSecoes(textoCSV(buf)));
-  if(ext==='xlsx'||ext==='xlsm')return interpretar(await lerXLSX(buf));
+  if(ext==='csv'||ext==='txt')return lerCSVSecoes(textoCSV(buf));
+  if(ext==='xlsx'||ext==='xlsm')return lerXLSX(buf);
   throw new Error(`formato .${ext} não suportado: salve a planilha como .xlsx (pasta de trabalho do Excel) ou .csv`);
 }
+async function lerPlanilha(f){return interpretar(await lerAbas(f))}
+const listaCol=h=>{const n=normTxt(h);return n==='solo'?SOLOS_SPT.map(s=>s[0]):/^tipo d[ae] estaca/.test(n)?ESTACAS.map(s=>s[1]):n.startsWith('tipo')?['C','P']:null};
 // ================================================================= capacidade de carga pelo SPT
 // Solos: nome, K (MPa) e α (%) de Aoki-Velloso; C (kPa) de Décourt-Quaresma; grupo para α e β de Décourt (0 argila, 1 intermediário, 2 areia)
 const SOLOS_SPT=[['Areia',1.00,1.4,400,2],['Areia siltosa',.80,2.0,400,2],['Areia silto-argilosa',.70,2.4,400,2],['Areia argilosa',.60,3.0,400,2],['Areia argilo-siltosa',.50,2.8,400,2],
@@ -690,7 +746,7 @@ const MODELO={...MODELO_MANUAL,obra:{...MODELO_MANUAL.obra,titulo:'Estacas, sapa
   els:[...MODELO_MANUAL.els,...MODELO_SPT.els.slice(0,2).map((e,i)=>({...e,id:4+i,y:300}))]};
 function arquivoXLSX(d,lay=leiaute(d)){
   const t=paraTabelas(d,lay);
-  const lista=h=>{const n=normTxt(h);return n==='solo'?SOLOS_SPT.map(s=>s[0]):/^tipo d[ae] estaca/.test(n)?ESTACAS.map(s=>s[1]):n.startsWith('tipo')?['C','P']:null};
+  const lista=listaCol;
   return gerarXLSX([['Instruções',instrucoes(lay).map(s=>[s]),[130]],...LEIAUTES[lay].abas.map(ch=>{const cab=t[ch][0];
     return[nomeAba(ch,lay),t[ch],cab.map(h=>Math.max(9,String(h).length+2,lista(h)&&lista(h).length>2?24:0)),cab.map((h,j)=>[j,lista(h)]).filter(x=>x[1])]})]);
 }
@@ -785,7 +841,7 @@ async function calcularTodos(d,op,prog){
 // ================================================================= estado e interface
 const $=id=>document.getElementById(id);
 const NOMES=['OBRA','SOLO','CARGA','PONTOS'],TX={},NM={};
-let fonte=null,plan=null,dados=null,res=null,resTopo=null,cmpRes=null;
+let fonte=null,plan=null,dados=null,res=null,resTopo=null,cmpRes=null,ed=null,edPrev=null;
 $('files').innerHTML=NOMES.map(n=>`<div class="file"><label class="btn sm">${n}<input type="file" id="f${n}" accept=".dat,.DAT,.txt"></label><span id="s${n}">${n==='OBRA'?'opcional':'não carregado'}</span></div>`).join('');
 const lerArq=f=>new Promise((ok,err)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>err(r.error);r.readAsText(f,'ISO-8859-1')});
 const usarDAT=()=>{if(fonte!=='dat'){fonte='dat';plan=null;$('sPlan').textContent='Nenhuma planilha carregada.';$('sPlan').className='st'}};
@@ -806,9 +862,10 @@ $('fPlan').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   fonte='plan';cmpRes=null;for(const n of NOMES){delete TX[n];$('s'+n).textContent=n==='OBRA'?'opcional':'não carregado';$('s'+n).className=''}
   $('sPlan').textContent=`Lendo ${f.name}…`;$('sPlan').className='st';
-  try{plan=await lerPlanilha(f);plan.nome=f.name;$('sPlan').textContent=f.name;$('sPlan').className='st ok'}
-  catch(err){plan={erro:`${f.name}: ${err.message}`};$('sPlan').textContent=f.name+' (com erro)'}
-  atualizar();
+  let abas=null;
+  try{abas=await lerAbas(f);plan=interpretar(abas);plan.nome=f.name;$('sPlan').textContent=f.name;$('sPlan').className='st ok'}
+  catch(err){plan={erro:`${f.name}: ${err.message}`,abas,nome:f.name};$('sPlan').textContent=f.name+' (com erro)'}
+  ed=null;atualizar();
 });
 const avisoErro=err=>{$('msgLer').className='msg err';$('msgLer').textContent=err.message||String(err)};
 $('bModSptX').addEventListener('click',()=>baixarXLSX(MODELO_SPT,'SOILDEF_modelo_sondagens.xlsx','spt'));
@@ -828,7 +885,7 @@ function obterEntrada(){
   return {obra:TX.OBRA!=null?lerObra(TX.OBRA):null,perfis,els,pts};
 }
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-function atualizar(){
+function atualizar(manterEd){
   res=null;resTopo=null;$('sRes').hidden=true;$('sTopo').hidden=true;$('msgCalc').textContent='';$('legend').hidden=true;
   for(const n of NOMES){const s=$('s'+n);if(TX[n]!=null){s.textContent=NM[n];s.className='ok'}}
   const m=$('msgLer');m.className='msg';m.textContent='';dados=null;$('pObra').hidden=true;$('rowExp').hidden=true;
@@ -847,7 +904,7 @@ function atualizar(){
       $('rowExp').hidden=false;
     }
   }catch(err){m.className='msg err';m.textContent=err.message;dados=null}
-  $('bCalc').disabled=!dados;kpis();desenhar();preparaIso();mostrarCap();
+  $('bCalc').disabled=!dados;kpis();edAtualizar(manterEd);desenhar();preparaIso();mostrarCap();
 }
 // ----- tabela de capacidade de carga (elementos com sondagem)
 function mostrarCap(){
@@ -860,7 +917,7 @@ function mostrarCap(){
     `A carga Q desce pelo fuste e cada camada absorve até a sua resistência lateral; "Atrito até" é a profundidade em que o esforço normal zera (nesses ${nz} elemento(s) a carga na base é zero). `+
     (nBaixo?`<b style="color:var(--err)">${nBaixo} elemento(s) com FS < ${FSmin}${nRup?`, dos quais ${nRup} com carga maior que a capacidade (FS < 1)`:''}.</b>`:`Todos os elementos têm FS ≥ ${FSmin}.`);
 }
-$('capMet').addEventListener('change',()=>{if(dados)atualizar()});
+$('capMet').addEventListener('change',()=>{if(dados)atualizar(!!(ed&&ed.sujo))});
 $('bCapCsv').addEventListener('click',()=>{if(!dados)return;const el=dados.els.filter(e=>e.cap);if(!el.length)return;
   const c=v=>String(+(+v).toPrecision(10)).replace('.',',');
   const l=[`Capacidade de carga;${METODOS[el[0].cap.met]}`,'Elemento;Sondagem;Estaca;D (cm);Topo (cm);Base (cm);F1;F2;Np ponta;rp (kgf/cm²);R lateral (kgf);R ponta (kgf);R última (kgf);Carga Q (kgf);FS;Atrito até (cm);Carga na base (kgf)'];
@@ -1005,13 +1062,18 @@ function desenhar(){
   fig.insertAdjacentHTML('beforeend',`<svg role="img" aria-label="Planta com elementos e pontos de cálculo">${g.join('')}</svg>`);
   $('legend').hidden=!modo;if(modo){$('lgMin').textContent=fmt(mn,3)+' cm';$('lgMax').textContent=fmt(mx,3)+' cm'}
   $('mapTitle').textContent=modo==='topo'?'Recalque no topo dos elementos (W topo)':modo==='pts'?'Recalque total nos pontos':'Planta: elementos e pontos';
+  edMarcarPlanta();
 }
 $('mapCor').addEventListener('change',()=>desenhar());
+// clicar num elemento ou ponto da planta abre a sua linha na revisão dos dados
+fig.addEventListener('click',e=>{const ds=e.target.dataset||{};if(!ed||!dados)return;
+  if(ds.e!=null)edIr('elementos',dados.els[+ds.e].id);else if(ds.i!=null)edIr('pontos',dados.pts[+ds.i][4])});
 fig.addEventListener('mousemove',e=>{const ds=e.target.dataset||{};let txt=null;
   if(ds.e!=null){const el=dados.els[+ds.e],r=resTopo&&resTopo[+ds.e];
     txt=`Elemento ${el.id} · x ${fmt(el.x,0)} · y ${fmt(el.y,0)} · base ${fmt(el.L,0)} cm`+(r?` · W topo ${fmt(r.wt,4)} cm (solo ${fmt(r.ws,4)} + encurt. ${fmt(r.dl,4)})`:'')}
   else if(ds.i!=null){const p=dados.pts[+ds.i],r=res&&res[+ds.i];txt=`Ponto ${p[4]} · x ${p[0]} · y ${p[1]} · z ${p[2]}`+(r?` · W total ${fmt(r[7],4)} cm`:'')}
   if(txt==null){tip.style.display='none';return}
+  if(ed)txt+=' · clique para ver os dados';
   tip.textContent=txt;
   tip.style.display='block';tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=(e.clientY+14)+'px'});
 fig.addEventListener('mouseleave',()=>tip.style.display='none');
@@ -1260,6 +1322,200 @@ $('bIsoCsv').addEventListener('click',()=>{
   for(let j=0;j<=iso.ny;j++)for(let i=0;i<=iso.nx;i++){const k=j*(iso.nx+1)+i;l.push([c(iso.x0+i*iso.dx),c(iso.y0+j*iso.dy),c(iso.wb[k]),c(iso.wf[k]),c(iso.wb[k]+iso.wf[k])].join(';'))}
   baixar('malha_recalques.csv','﻿'+l.join('\r\n')+'\r\n','text/csv')});
 let largI=0;const roI=new ResizeObserver(()=>{const w=figI.clientWidth;if(w!==largI){largI=w;desenharIso()}});roI.observe(figI);
+// ================================================================= revisão e edição dos dados de entrada
+// O editor guarda cada aba como texto (cabeçalho + linhas). Conferir e aplicar usam a mesma leitura das planilhas
+// (interpretar), com as mesmas mensagens "Aba X, linha N"; N é a numeração mostrada na coluna Linha.
+const ORDEM_ABAS=['obra','solo','sondagens','elementos','atrito','pontos'];
+const celTxt=v=>typeof v==='number'?String(+v.toPrecision(12)).replace('.',','):String(v??'');
+const numTxt=s=>{const t=String(s??'').trim();if(!t)return null;const n=Number(t.replace(',','.'));return Number.isFinite(n)?n:null};
+function edDeDados(d){const lay=leiaute(d),t=paraTabelas(d,lay);
+  return LEIAUTES[lay].abas.map(ch=>({ch,nome:nomeAba(ch,lay),cab:t[ch][0].map(String),linhas:t[ch].slice(1).map(r=>r.map(celTxt))}))}
+function edDeAbas(abas){
+  return Object.entries(abas).sort((a,b)=>ORDEM_ABAS.indexOf(a[0])-ORDEM_ABAS.indexOf(b[0])).map(([ch,a])=>{
+    const ls=a.linhas.filter(l=>l.c.some(v=>String(v??'').trim()!=='')).map(l=>l.c.map(celTxt)),cab=(ls.shift()||[]).map(String);
+    const n=Math.max(cab.length,...ls.map(r=>r.length));while(cab.length<n)cab.push('');ls.forEach(r=>{while(r.length<n)r.push('')});
+    return {ch,nome:a.nome,cab,linhas:ls}})}
+function edAbasObj(){const o={};for(const a of ed.abas)o[a.ch]={nome:a.nome,linhas:[{lin:1,c:a.cab},...a.linhas.map((c,i)=>({lin:i+2,c}))]};return o}
+const edAba=()=>ed.abas.find(a=>a.ch===ed.ativa);
+// chamado por atualizar(): refaz o editor a partir dos dados lidos (ou da planilha com erro), salvo se houver alterações a manter
+function edAtualizar(manter){
+  if(!manter||!ed){
+    const ab=dados?edDeDados(dados):fonte==='plan'&&plan&&plan.abas?edDeAbas(plan.abas):null,ant=ed;
+    ed=ab&&ab.length?{abas:ab,ativa:ant&&ab.some(a=>a.ch===ant.ativa)?ant.ativa:(ab.find(a=>a.ch==='elementos')||ab[0]).ch,
+      sel:ant?ant.sel:null,selPt:ant?ant.selPt:null,sujo:!dados,mod:false}:null}
+  $('sEd').hidden=!ed;if(!ed){edPrev=null;return}
+  edConferir();
+  if(!dados&&ed.errAba){const a=ed.abas.find(a=>a.nome===ed.errAba);if(a)ed.ativa=a.ch} // planilha com erro: abre a aba do erro
+  edRender();
+}
+function edConferir(){
+  try{edPrev=interpretar(edAbasObj());ed.erro=null}catch(err){edPrev=null;ed.erro=err.message}
+  const m=ed.erro&&ed.erro.match(/^Aba (.+?), linha (\d+)/);
+  ed.errAba=m?m[1]:ed.erro?(ed.erro.match(/^Aba ([^:]+):/)||[])[1]||null:null;ed.errLin=m?+m[2]:null;
+  const g=$('edMsg');
+  if(ed.erro){g.className='msg err';g.textContent=ed.erro.replace(/([^.!?])$/,'$1.')+(ed.sujo?' Corrija para poder aplicar.':'')}
+  else{g.className='msg';g.textContent=ed.sujo?'Dados conferidos, sem erros. As alterações ainda não foram aplicadas ao cálculo.':''}
+  $('edApl').disabled=!(ed.sujo&&!ed.erro);$('edDesc').disabled=!ed.mod;
+}
+function edTabsRender(){
+  $('edTabs').innerHTML=ed.abas.map(a=>`<button type="button" role="tab" data-ch="${a.ch}" aria-selected="${a.ch===ed.ativa}">${esc(a.nome)}${a.ch==='obra'?'':`<span class="n">${fmtI(a.linhas.length)}</span>`}${a.nome===ed.errAba?'<span class="x" title="Erro nesta aba">●</span>':''}</button>`).join('')}
+function edSelLinha(a,r){const id=numTxt(r[0]);return id!=null&&((a.ch==='elementos'||a.ch==='atrito')?id===ed.sel:a.ch==='pontos'?id===ed.selPt:false)}
+function edTabela(){
+  const a=edAba(),f=normTxt($('edFiltro').value),ro=a.ch==='obra',listas=a.cab.map(listaCol);
+  const cel=(v,j,i)=>{if(ro&&j===0)return `<td class="ro">${esc(v)}</td>`;
+    const rot=`${esc(a.cab[j])}, linha ${i+2}`;
+    if(listas[j]){const op=listas[j].includes(v)||v===''?['',...listas[j]]:['',v,...listas[j]];
+      return `<td><select data-c="${j}" aria-label="${rot}">${op.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}</select></td>`}
+    return `<td><input data-c="${j}" value="${esc(v)}" aria-label="${rot}" spellcheck="false" autocomplete="off"></td>`};
+  const linha=(r,i)=>{const cl=[a.nome===ed.errAba&&ed.errLin===i+2?'err':'',edSelLinha(a,r)?'sel':''].filter(Boolean).join(' ');
+    return `<tr data-r="${i}"${cl?` class="${cl}"`:''}${f&&!r.some(v=>normTxt(v).includes(f))?' hidden':''}><td class="ln">${i+2}</td>${r.map((v,j)=>cel(v,j,i)).join('')}${ro?'':'<td><button type="button" class="del" title="Excluir a linha" aria-label="Excluir a linha '+(i+2)+'">×</button></td>'}</tr>`};
+  $('edTab').innerHTML=`<thead><tr><th title="Linha da planilha">Linha</th>${a.cab.map(h=>`<th>${esc(h)}</th>`).join('')}${ro?'':'<th></th>'}</tr></thead><tbody>${a.linhas.map(linha).join('')}</tbody>`;
+  $('edAdd').disabled=ro;
+  $('edBody').classList.toggle('so',!['solo','sondagens','elementos','atrito'].includes(a.ch));
+}
+function edRender(){edTabsRender();edTabela();edKpis();edGraf()}
+function edMarcarErro(){edTabsRender();const a=edAba();
+  $('edTab').querySelectorAll('tbody tr').forEach(tr=>tr.classList.toggle('err',a.nome===ed.errAba&&ed.errLin===+tr.dataset.r+2))}
+let edTimer=0;
+function edMudou(estrutura){
+  ed.sujo=true;ed.mod=true;clearTimeout(edTimer);$('edApl').disabled=true;$('edDesc').disabled=false;
+  if(estrutura){edConferir();edRender();return}
+  edTimer=setTimeout(()=>{edConferir();edMarcarErro();edKpis();edGraf()},250)}
+$('edTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-ch]');if(!b)return;ed.ativa=b.dataset.ch;$('edFiltro').value='';edRender();edMarcarPlanta()});
+$('edTab').addEventListener('input',e=>{const c=e.target.dataset.c;if(c==null)return;
+  edAba().linhas[+e.target.closest('tr').dataset.r][+c]=e.target.value;e.target.parentNode.classList.add('mod');edMudou(false)});
+$('edTab').addEventListener('click',e=>{const b=e.target.closest('button.del');if(!b)return;
+  edAba().linhas.splice(+b.closest('tr').dataset.r,1);edMudou(true)});
+$('edTab').addEventListener('focusin',e=>{const tr=e.target.closest('tr[data-r]');if(!tr)return;
+  const a=edAba(),id=numTxt(a.linhas[+tr.dataset.r][0]);
+  if(a.ch==='elementos'||a.ch==='atrito'){if(id===ed.sel)return;ed.sel=id}else if(a.ch==='pontos'){if(id===ed.selPt)return;ed.selPt=id}else return;
+  $('edTab').querySelectorAll('tr.sel').forEach(x=>x.classList.remove('sel'));tr.classList.add('sel');edGraf();edMarcarPlanta()});
+$('edFiltro').addEventListener('input',()=>{const f=normTxt($('edFiltro').value),a=edAba();
+  $('edTab').querySelectorAll('tbody tr').forEach(tr=>{tr.hidden=!!f&&!a.linhas[+tr.dataset.r].some(v=>normTxt(v).includes(f))})});
+// nova linha: cópia da última, com o próximo número (elementos e pontos), a próxima camada (solo) ou 1 m abaixo (sondagens)
+$('edAdd').addEventListener('click',()=>{const a=edAba();if(a.ch==='obra')return;
+  const u=a.linhas[a.linhas.length-1],r=u?[...u]:Array(a.cab.length).fill('');
+  if(a.ch==='elementos'||a.ch==='pontos')r[0]=String(Math.max(0,...a.linhas.map(x=>numTxt(x[0])||0))+1);
+  if(a.ch==='solo'&&u){const c=numTxt(u[1]);if(c!=null)r[1]=String(c+1)}
+  if(a.ch==='sondagens'&&u){const z=numTxt(u[1]);if(z!=null)r[1]=celTxt(z+1)}
+  a.linhas.push(r);$('edFiltro').value='';edMudou(true);
+  const tr=$('edTab').querySelector(`tr[data-r="${a.linhas.length-1}"]`);if(tr){tr.scrollIntoView({block:'nearest'});tr.querySelectorAll('input,select')[a.ch==='elementos'||a.ch==='pontos'?1:0]?.focus()}});
+$('edDesc').addEventListener('click',()=>{if(!ed)return;ed.sujo=false;edAtualizar(false);edMarcarPlanta()});
+$('edApl').addEventListener('click',()=>{if(!ed)return;edConferir();if(ed.erro||!edPrev){edRender();return}
+  const base=fonte==='plan'&&plan&&plan.nome?plan.nome.replace(/ · editado na página$/,''):'arquivos .DAT';
+  fonte='plan';plan=edPrev;plan.nome=base+' · editado na página';
+  for(const n of NOMES){delete TX[n];$('s'+n).textContent=n==='OBRA'?'opcional':'não carregado';$('s'+n).className=''}
+  $('sPlan').textContent=plan.nome;$('sPlan').className='st ok';
+  ed.sujo=false;ed.mod=false;atualizar();
+  if(dados)$('msgLer').textContent+='\nAlterações aplicadas. Clique em Calcular para atualizar os resultados.'});
+function edIr(ch,id){if(!ed.abas.some(a=>a.ch===ch))return;
+  ed.ativa=ch;if(ch==='pontos')ed.selPt=id;else ed.sel=id;$('edFiltro').value='';edRender();edMarcarPlanta();
+  const i=edAba().linhas.findIndex(r=>numTxt(r[0])===id),tr=$('edTab').querySelector(`tr[data-r="${i}"]`);
+  if(tr)tr.scrollIntoView({block:'nearest',behavior:'smooth'})}
+function edMarcarPlanta(){const s=fig.querySelector('svg');if(!s)return;
+  s.querySelectorAll('.hl').forEach(x=>x.classList.remove('hl'));if(!ed||!dados)return;let n=null;
+  if(ed.ativa==='pontos'){const i=dados.pts.findIndex(p=>p[4]===ed.selPt);if(i>=0)n=s.querySelector(`[data-i="${i}"]`)}
+  else if(ed.ativa==='elementos'||ed.ativa==='atrito'){const i=dados.els.findIndex(e=>e.id===ed.sel);if(i>=0)n=s.querySelector(`[data-e="${i}"]`)}
+  if(n){n.classList.add('hl');s.appendChild(n)}}
+function edKpis(){const D=edPrev||dados;if(!D){$('edKpis').innerHTML='';return}
+  let P=0,nS=0;const Ls=[];
+  for(const e of D.els){if(e.sond){nS++;P+=e.Q}else P+=encurtamento(e,1).P;if(e.L>0)Ls.push(e.L-(e.za||0))}
+  const mn=Math.min(...Ls),mx=Math.max(...Ls);
+  const it=[[fmtI(D.els.length),nS&&nS<D.els.length?`elementos (${nS} pelo SPT)`:nS?'estacas pelo SPT':'elementos'],[fmt(P/1000,1),'tf de carga total no topo']];
+  if(Ls.length)it.push([mx-mn<.5?fmt(mn/100,2):`${fmt(mn/100,1)} a ${fmt(mx/100,1)}`,'m de comprimento']);
+  if(D.sond&&D.sond.size)it.push([D.sond.size,'sondagens']);
+  it.push([D.perfis.length,D.perfis.length>1?'perfis de solo':'perfil de solo'],[Math.max(...D.perfis.map(p=>p.length)),'camadas (máx.)'],[fmtI(D.pts.length),'pontos']);
+  $('edKpis').innerHTML=it.map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('')}
+
+// ----- gráficos da revisão (profundidade para baixo, em metros)
+const corE=t=>{t=Math.min(1,Math.max(0,t));return `rgb(${[[233,61],[228,43],[252,153]].map(([a,b])=>Math.round(a+(b-a)*t)).join(',')})`}; // violeta, claro → escuro
+const GRUPO_COR=['var(--s-argila)','var(--s-silte)','var(--s-areia)'],GRUPO_NOME=['Argilas','Siltes','Areias'];
+function escalaE(perfis){const Es=perfis.flat().map(c=>c[1]),lo=Math.log(Math.min(...Es)),hi=Math.log(Math.max(...Es));return E=>hi>lo?(Math.log(E)-lo)/(hi-lo):.5}
+const tetoNice=v=>{if(!(v>0))return 1;const s=passoNice(v/4);return Math.ceil(v/s-1e-9)*s};
+function eixoZ(Y,zmax,x,W){const st=passoNice(zmax/7),g=[];
+  for(let z=0;z<=zmax+1e-9;z+=st)g.push(`<line x1="${x}" x2="${W}" y1="${Y(z)}" y2="${Y(z)}" stroke="var(--rule)" stroke-width=".6"/><text x="${x-6}" y="${Y(z)+4}" text-anchor="end">${fmt(z/100,z%100?1:0)}</text>`);
+  g.push(`<text x="${x-6}" y="14" text-anchor="end">z (m)</text>`);return g.join('')}
+const legSolos=()=>GRUPO_NOME.map((n,k)=>`<span><i style="background:${GRUPO_COR[k]}"></i>${n}</span>`).join('');
+const legE=Es=>`<span><i class="grad"></i>E de ${fmtI(Math.min(...Es))} a ${fmtI(Math.max(...Es))} kgf/cm² (escala log.)</span>`;
+function grafSolo(D){const ps=D.perfis,sE=escalaE(ps),zmax=Math.max(...ps.map(p=>p[p.length-1][0]));
+  const cw=56,lw=110,m={l:52,t:40,b:12},H=460,W=m.l+ps.length*(cw+lw);
+  const Y=z=>+(m.t+z/zmax*(H-m.t-m.b)).toFixed(1),g=[eixoZ(Y,zmax,m.l-4,W-lw+40)];
+  ps.forEach((p,i)=>{const x=m.l+i*(cw+lw);let z0=0;
+    g.push(`<text x="${x}" y="${m.t-14}" style="fill:var(--ink);font-weight:600">Perfil ${i+1}</text>`);
+    p.forEach(([zb,E,nu],j)=>{const y0=Y(z0),y1=Y(zb),h=y1-y0,xm=x+cw+6,ym=(y0+y1)/2;
+      g.push(`<rect x="${x}" y="${y0+1}" width="${cw}" height="${Math.max(1,h-2)}" rx="2" fill="${corE(sE(E))}"><title>Perfil ${i+1}, camada ${j+1}: ${fmtI(z0)} a ${fmtI(zb)} cm · E ${fmtI(E)} kgf/cm² · ν ${fmt(nu,2)}</title></rect>`);
+      if(h>=32)g.push(`<text x="${xm}" y="${ym-3}"><tspan style="fill:var(--ink)">E ${fmtI(E)}</tspan><tspan x="${xm}" dy="15">ν ${fmt(nu,2)}</tspan></text>`);
+      else if(h>=15)g.push(`<text x="${xm}" y="${ym+4}"><tspan style="fill:var(--ink)">E ${fmtI(E)}</tspan> · ν ${fmt(nu,2)}</text>`);
+      z0=zb})});
+  return `<h3>Perfis de solo para o recalque</h3><p class="cmp">Módulo E (kgf/cm²) e coeficiente de Poisson de cada camada. Abaixo da última camada, o meio é indeslocável. Passe o mouse sobre uma camada para ver os valores.</p>`+
+    `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Perfis de solo">${g.join('')}</svg><div class="edleg">${legE(ps.flat().map(c=>c[1]))}</div>`}
+function grafSond(D){const ss=[...(D.sond?D.sond.values():[])];if(!ss.length)return '<p class="hint">Não há sondagens.</p>';
+  const zmax=Math.max(...ss.map(s=>s.cam[s.cam.length-1][1]),...D.els.filter(e=>e.sond).map(e=>e.L));
+  const NM=Math.ceil(Math.max(10,...ss.flatMap(s=>s.cam.map(c=>Math.min(c[2],60))))/10)*10,stN=NM>30?20:10;
+  const sw=16,pw=100,cw=sw+4+pw+30,m={l:52,t:58,b:12},H=480,W=m.l+ss.length*cw;
+  const Y=z=>+(m.t+z/zmax*(H-m.t-m.b)).toFixed(1),g=[eixoZ(Y,zmax,m.l-4,W-30)],hits=[];
+  ss.forEach((s,i)=>{const x=m.l+i*cw,px=x+sw+4,X=N=>+(px+Math.min(N,NM)/NM*pw).toFixed(1);let d='';
+    g.push(`<text x="${x}" y="${m.t-34}" style="fill:var(--ink);font-weight:600">${esc(s.id)}</text><text x="${px+pw}" y="${m.t-34}" text-anchor="end" style="font-size:11px">NSPT</text>`);
+    for(let N=0;N<=NM;N+=stN)g.push(`<line x1="${X(N)}" x2="${X(N)}" y1="${m.t}" y2="${Y(zmax)}" stroke="var(--rule)" stroke-width=".6"/><text x="${X(N)}" y="${m.t-10}" text-anchor="middle" style="font-size:11px">${N}</text>`);
+    s.cam.forEach(([z1,z2,N,so],j)=>{const t=SOLOS_SPT[so],y0=Y(z1),y1=Y(z2);
+      g.push(`<rect x="${x}" y="${y0+1}" width="${sw}" height="${Math.max(1,y1-y0-2)}" rx="2" fill="${GRUPO_COR[t[4]]}"/>`);
+      d+=`${j?'L':'M'}${X(N)},${y0}L${X(N)},${y1}`;
+      hits.push(`<rect x="${x}" y="${y0}" width="${sw+4+pw}" height="${Math.max(1,y1-y0)}" fill="transparent"><title>${esc(s.id)} · ${fmt(z1/100,2)} a ${fmt(z2/100,2)} m · NSPT ${N} · ${t[0]}</title></rect>`)});
+    g.push(`<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>`);
+    const pontas=new Map();for(const e of D.els)if(e.sond===s)pontas.set(e.L,(pontas.get(e.L)||0)+1);
+    for(const[L,n]of pontas)hits.push(`<path d="M${px+pw+3},${Y(L)}l9,-5v10z" fill="var(--hl)"><title>${n} estaca(s) de ${esc(s.id)} com ponta a ${fmt(L/100,2)} m</title></path>`)});
+  return `<h3>Sondagens SPT</h3><p class="cmp">Tipo de solo (faixa) e NSPT por metro (linha). Os triângulos marcam a profundidade da ponta das estacas que usam cada sondagem. Passe o mouse para ver os valores.</p>`+
+    `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Sondagens SPT">${g.join('')}${hits.join('')}</svg><div class="edleg">${legSolos()}<span><i style="background:var(--hl);clip-path:polygon(0 50%,100% 0,100% 100%)"></i>Ponta de estaca</span></div>`}
+function grafElem(D,id){const e=id==null?null:D.els.find(x=>x.id===id);
+  if(!e)return `<h3>Perfil do elemento</h3><p class="hint">${id==null?'Clique numa linha da tabela, ou num elemento da planta, para ver o perfil, o atrito e o esforço normal do elemento.':`O elemento ${esc(id)} não existe nos dados conferidos.`}</p>`;
+  const met=$('capMet').value,cap=e.sond?capacidade(e,met):null,dg=(cap?cap.diags:e.diags).filter(g=>g[1]>g[0]),PB=cap?cap.PB:e.PB,za=e.za||0;
+  const p=D.perfis[(e.perfil||1)-1],sE=escalaE(D.perfis),zf=Math.max(e.L,...dg.map(g=>g[1]),za);
+  const zmax=zf>0?zf*1.12+50:Math.min(600,p[p.length-1][0]);
+  const fAt=(g,a,b)=>{const f=s=>g[2]+(g[3]-g[2])*(s-g[0])/(g[1]-g[0]);return (b-a)*(f(a)+f(b))/2};
+  const Nz=z=>PB+dg.reduce((s,g)=>s+(z<g[1]?fAt(g,Math.max(z,g[0]),g[1]):0),0),Ptop=Nz(za);
+  const m={l:52,t:62,b:14},H=470,cs=[['E',40]];if(e.sond)cs.push(['SPT',46]);cs.push(['Elemento',74],['Atrito f (kgf/cm)',118],['Esforço normal (tf)',118]);
+  let x=m.l;const cx=cs.map(([t,w])=>{const r=[x,w];x+=w+28;return r}),W=x,Y=z=>+(m.t+Math.min(z,zmax)/zmax*(H-m.t-m.b)).toFixed(1);
+  const g=[eixoZ(Y,zmax,m.l-4,W-18)];
+  cs.forEach(([t],k)=>g.push(`<text x="${cx[k][0]+(k<cs.length-2?cx[k][1]/2:0)}" y="${m.t-40}" ${k<cs.length-2?'text-anchor="middle"':''} style="font-size:12px;fill:var(--ink);font-weight:600">${t}</text>`));
+  // solo do perfil de cálculo
+  {const[x0,w]=cx[0];let z0=0;for(const[zb,E,nu]of p){if(z0>=zmax)break;const y0=Y(z0),y1=Y(zb);
+    g.push(`<rect x="${x0}" y="${y0+1}" width="${w}" height="${Math.max(1,y1-y0-2)}" rx="2" fill="${corE(sE(E))}"><title>Perfil ${e.perfil||1}: ${fmtI(z0)} a ${fmtI(zb)} cm · E ${fmtI(E)} kgf/cm² · ν ${fmt(nu,2)}</title></rect>`);z0=zb}}
+  // sondagem: tipo de solo e NSPT
+  if(e.sond){const[x0]=cx[1];for(const[z1,z2,N,so]of e.sond.cam){if(z1>=zmax)break;const y0=Y(z1),y1=Y(z2),t=SOLOS_SPT[so];
+    g.push(`<rect x="${x0}" y="${y0+1}" width="14" height="${Math.max(1,y1-y0-2)}" rx="2" fill="${GRUPO_COR[t[4]]}"><title>${esc(e.sond.id)} · ${fmt(z1/100,2)} a ${fmt(z2/100,2)} m · NSPT ${N} · ${t[0]}</title></rect>`);
+    if(y1-y0>=12)g.push(`<text x="${x0+18}" y="${(y0+y1)/2+4}" style="font-size:11px">${N}</text>`)}}
+  // elemento
+  {const k=e.sond?2:1,[x0,w]=cx[k],c=x0+w/2,C=e.tipo==='C';
+    const hw=C?Math.max(4,Math.min(20,e.rs/3)):Math.max(6,Math.min(34,e.sl/8)),hb=C?Math.max(hw,Math.min(30,e.rb/3)):hw;
+    const yt=Y(za),yb=Math.max(Y(e.L),yt+4),cor='color-mix(in srgb,var(--ink) 16%,var(--bg))';
+    if(C&&dg.length||e.L>za)g.push(`<path d="M${c-hw},${yt}H${c+hw}V${Math.max(yt,yb-(hb-hw)*1.4)}L${c+hb},${yb}H${c-hb}L${c-hw},${Math.max(yt,yb-(hb-hw)*1.4)}Z" fill="${cor}" stroke="var(--ink)" stroke-width="1.2"/>`);
+    else g.push(`<rect x="${c-hb}" y="${yb-4}" width="${2*hb}" height="4" fill="${cor}" stroke="var(--ink)" stroke-width="1.2"/>`);
+    g.push(`<path d="M${c},${yt-22}V${yt-3}M${c-5},${yt-9}L${c},${yt-2}L${c+5},${yt-9}" fill="none" stroke="var(--ink)" stroke-width="2"/><text x="${c}" y="${yt-27}" text-anchor="middle" style="fill:var(--ink)">${fmt(Ptop/1000,1)} tf</text>`);
+    if(za>0)g.push(`<text x="${c+hw+4}" y="${yt+12}" style="font-size:11px">${fmt(za/100,2)}</text>`);
+    g.push(`<text x="${c+hb+4}" y="${yb}" style="font-size:11px">${fmt(e.L/100,2)}</text>`)}
+  // atrito e esforço normal: dois painéis, cada um com a sua escala
+  const painel=(k,vmax,fmtv)=>{const[x0,w]=cx[k],X=v=>+(x0+v/vmax*w).toFixed(1);
+    for(const v of[0,vmax/2,vmax])g.push(`<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${Y(zmax)}" stroke="var(--rule)" stroke-width=".6"/><text x="${X(v)}" y="${m.t-10}" text-anchor="middle" style="font-size:11px">${fmtv(v)}</text>`);
+    g.push(`<line x1="${X(0)}" x2="${X(0)}" y1="${m.t}" y2="${Y(zmax)}" stroke="var(--mut)"/>`);return X};
+  const fmax=tetoNice(Math.max(0,...dg.flatMap(g=>[g[2],g[3]])));
+  {const X=painel(cs.length-2,fmax,v=>fmt(v,v%1?1:0));
+    for(const d of dg)g.push(`<path d="M${X(0)},${Y(d[0])}L${X(Math.max(0,d[2]))},${Y(d[0])}L${X(Math.max(0,d[3]))},${Y(d[1])}L${X(0)},${Y(d[1])}Z" fill="color-mix(in srgb,var(--co2) 30%,transparent)" stroke="var(--co2)" stroke-width="1.5"><title>Atrito de ${fmtI(d[0])} a ${fmtI(d[1])} cm: ${fmt(d[2],2)} → ${fmt(d[3],2)} kgf/cm</title></path>`);
+    if(!dg.length)g.push(`<text x="${X(0)+6}" y="${m.t+16}" style="font-size:12px">sem atrito</text>`)}
+  {const Nmax=tetoNice(Ptop/1000),X=painel(cs.length-1,Nmax,v=>fmt(v,v%1?1:0)),zs=new Set([za,e.L]);
+    for(const d of dg)for(let i=0;i<=8;i++)zs.add(d[0]+(d[1]-d[0])*i/8);
+    const pts=[...zs].filter(z=>z>=za&&z<=e.L).sort((a,b)=>a-b).map(z=>`${X(Nz(z)/1000)},${Y(z)}`);
+    if(pts.length>1&&e.L>za){g.push(`<path d="M${X(0)},${Y(za)}L${pts.join('L')}L${X(0)},${Y(e.L)}Z" fill="color-mix(in srgb,var(--co2) 12%,transparent)"/><path d="M${pts.join('L')}" fill="none" stroke="var(--co2)" stroke-width="2"><title>N(z) = PB + atrito abaixo de z</title></path>`);
+      g.push(`<text x="${X(Ptop/1000)+4}" y="${Y(za)+13}" style="font-size:11px">${fmt(Ptop/1000,1)}</text><text x="${X(PB/1000)+4}" y="${Y(e.L)-4}" style="font-size:11px">${fmt(PB/1000,1)}</text>`)}}
+  const tipoTxt=e.tipo==='C'?(e.sond?`${e.estaca[1]} Ø ${fmt(2*e.rs,0)} cm${e.rb>e.rs?`, base Ø ${fmt(2*e.rb,0)} cm`:''}`:`Circular, RS ${fmt(e.rs,1)} cm, RB ${fmt(e.rb,1)} cm`):`Retangular ${fmt(e.sl,0)} × ${fmt(e.sb,0)} cm`;
+  const info=[tipoTxt,`topo a ${fmt(za/100,2)} m, base a ${fmt(e.L/100,2)} m`,`perfil ${e.perfil||1}`];
+  if(cap)info.push(`sondagem ${esc(e.sond.id)}, ${METODOS[met]}: R lateral ${fmt(cap.Rl/1000,1)} tf, R ponta ${fmt(cap.Rp/1000,1)} tf, FS ${fmt(cap.Rult/e.Q,2)}${cap.zZero!=null?`; o esforço normal zera a ${fmt(cap.zZero/100,2)} m`:''}`);
+  else info.push(`carga na base ${fmt(PB/1000,1)} tf, atrito ${fmt((Ptop-PB)/1000,1)} tf`);
+  return `<h3>Elemento ${esc(e.id)}</h3><p class="cmp">${info.join(' · ')}.</p><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Perfil do elemento ${esc(e.id)}">${g.join('')}</svg>`+
+    `<div class="edleg">${legE(D.perfis.flat().map(c=>c[1]))}${e.sond?legSolos():''}</div>`}
+function edGraf(){const el=$('edGraf'),ch=ed.ativa;if(!['solo','sondagens','elementos','atrito'].includes(ch)){el.innerHTML='';return}
+  const D=edPrev||dados;if(!D){el.innerHTML='<p class="hint">Corrija o erro indicado acima para ver os gráficos.</p>';return}
+  el.innerHTML=(edPrev?'':'<p class="hint">Há um erro nas alterações: os gráficos mostram os dados aplicados.</p>')+(ch==='solo'?grafSolo(D):ch==='sondagens'?grafSond(D):grafElem(D,ed.sel))}
+
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{desenhar();desenharIso()});
 atualizar();
 window.SOILDEF_TESTE={delaunay,cloughTocher,capacidade,interpretar,lerXLSX,lerCSVSecoes,arquivoXLSX,paraTabelas,leiaute,MODELO,MODELO_SPT,MODELO_MANUAL};
