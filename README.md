@@ -7,9 +7,14 @@ Reimplementação do **SOILDEF 3.0** ("Soil Deformation Program", P.C. Aoki e N.
 ## Como usar a página
 
 1. Prepare os dados de um destes jeitos:
-   - **Planilha (recomendado):** baixe o **Modelo .xlsx**, preencha as abas Obra, Solo, Sondagens, Elementos, Atrito e Pontos e carregue-a em **Carregar planilha…**. A aba Instruções explica cada coluna. Há também um **Modelo .csv**, um arquivo só com seções `#OBRA`, `#SOLO`, `#ELEMENTOS`, `#ATRITO` e `#PONTOS` (separador `;` e vírgula decimal).
+   - **Planilha (recomendado):** baixe um dos dois modelos, preencha e carregue em **Carregar planilha…**. A aba Instruções explica cada coluna.
+     - **Com sondagens SPT:** abas Obra, Solo, Sondagens, Estacas e Pontos. Por estaca: diâmetro, comprimento, sondagem, tipo de estaca e carga no topo. O atrito e a carga na base são calculados.
+     - **Com cargas informadas:** abas Obra, Solo, Elementos, Atrito e Pontos. Por elemento: carga na base e diagramas de atrito. Serve também para sapatas e áreas carregadas.
+     - A leitura reconhece as colunas pelo título, então aceita os dois modelos, planilhas que misturem os dois tipos de elemento e planilhas de versões anteriores. Não altere os títulos das colunas.
+     - Cada modelo tem também versão .csv: um único arquivo com uma seção por aba (`#OBRA`, `#SOLO`, `#SONDAGENS`, `#ESTACAS`...), separador `;` e vírgula decimal.
+     - As colunas Solo, Tipo (C/P) e Tipo de estaca do .xlsx têm lista suspensa.
    - **Arquivos .DAT do SOILDEF:** carregue `OBRA.DAT` (opcional), `SOLO.DAT`, `CARGA.DAT` e `PONTOS.DAT`, um por botão ou todos em **Selecionar vários…**.
-   - Dados carregados de .DAT podem ser convertidos em planilha pelos botões **.xlsx** e **.csv** de "Dados atuais em planilha".
+   - Os dados carregados podem ser salvos em planilha pelos botões **.xlsx** e **.csv** de "Dados atuais em planilha". O arranjo é escolhido sozinho: modelo SPT se todas as estacas usam sondagem, modelo de cargas se nenhuma usa, e planilha completa se houver os dois tipos.
 2. Escolha a formulação. As duas opções são independentes:
    - **4º termo de Mindlin:** como no SOILDEF 3.0 ou correto;
    - **Desprezar contribuições negativas:** por carga e por camada (ligado por padrão).
@@ -27,7 +32,7 @@ A aba Pontos é opcional. Sem pontos, a página calcula só o recalque no topo d
 Em vez de informar a carga na base e os diagramas de atrito, uma estaca circular pode ser calculada a partir de uma sondagem:
 
 - **Aba Sondagens:** uma linha por ensaio, com Sondagem (por exemplo, SP-01), Prof. (m), NSPT e Solo (um dos 15 tipos de Aoki-Velloso). Pode haver quantas sondagens forem necessárias. O NSPT de cada linha vale para a camada entre a profundidade da linha anterior (ou 0) e a desta linha.
-- **Aba Elementos:** colunas Sondagem, Tipo de estaca (Franki, Metálica, Pré-moldada, Escavada, Escavada com bentonita, Hélice contínua ou Raiz) e Carga no topo Q (kgf). Nesses elementos, PB fica em branco e a aba Atrito não é usada.
+- **Aba Estacas** (modelo SPT): Estaca, X, Y, Diâmetro do fuste, Diâmetro da base (em branco = fuste), Prof. da base, Sondagem, Tipo de estaca (Franki, Metálica, Pré-moldada, Escavada, Escavada com bentonita, Hélice contínua ou Raiz) e Carga no topo Q (kgf). Na planilha completa, as mesmas informações ficam nas colunas Sondagem, Tipo de estaca e Carga no topo da aba Elementos, com PB em branco e sem linhas na aba Atrito.
 - **Métodos:** Aoki-Velloso (1975), com F1 e F2 por tipo de estaca, ou Décourt-Quaresma (1978), com α e β de Décourt (1996). O método é escolhido na página.
   - Aoki-Velloso: ponta com o NSPT da camada da base; atrito com K·α·N/F2 em cada camada.
   - Décourt-Quaresma: atrito com β·10·(N/3 + 1) kPa, com 3 ≤ N ≤ 50; ponta com α·C·Np, sendo Np a média do NSPT da camada da base, da de cima e da de baixo.
