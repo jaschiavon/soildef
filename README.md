@@ -6,7 +6,10 @@ Reimplementação do **SOILDEF 3.0** ("Soil Deformation Program", P.C. Aoki e N.
 
 ## Como usar a página
 
-1. Carregue os arquivos `OBRA.DAT` (opcional), `SOLO.DAT`, `CARGA.DAT` e `PONTOS.DAT`, um por botão (qualquer nome) ou todos de uma vez em **Selecionar vários…** (reconhece os nomes padrão).
+1. Prepare os dados de um destes jeitos:
+   - **Planilha (recomendado):** baixe o **Modelo .xlsx**, preencha as abas Obra, Solo, Elementos, Atrito e Pontos e carregue-a em **Carregar planilha…**. A aba Instruções explica cada coluna. Há também um **Modelo .csv**, um arquivo só com seções `#OBRA`, `#SOLO`, `#ELEMENTOS`, `#ATRITO` e `#PONTOS` (separador `;` e vírgula decimal).
+   - **Arquivos .DAT do SOILDEF:** carregue `OBRA.DAT` (opcional), `SOLO.DAT`, `CARGA.DAT` e `PONTOS.DAT`, um por botão ou todos em **Selecionar vários…**.
+   - Dados carregados de .DAT podem ser convertidos em planilha pelos botões **.xlsx** e **.csv** de "Dados atuais em planilha".
 2. Escolha a formulação:
    - **Compatível com o SOILDEF 3.0**, que reproduz o programa original;
    - **Mindlin correto**.
@@ -18,6 +21,15 @@ Reimplementação do **SOILDEF 3.0** ("Soil Deformation Program", P.C. Aoki e N.
 O botão **Exemplo de validação** carrega o caso da pasta `VALIDACAO` e o compara com a saída do programa original.
 
 Unidades: cm, kgf, kgf/cm (atrito) e kgf/cm² (módulo E).
+
+### Elementos
+
+- **C (circular):** estaca, tubulão ou área circular. X e Y do centro, raio do fuste e raio da base.
+- **P (retangular):** sapata ou área retangular. X e Y de um canto, lados L e B, e ângulo de L com o eixo x.
+- **Área carregada na superfície:** profundidade da base 0 e sem diagramas de atrito.
+- Não há limite fixo de elementos nem de pontos. O cálculo é dividido entre os núcleos do processador: 500 estacas com 500 pontos e 9 camadas levam cerca de 2 s num computador comum.
+
+A página funciona sem internet, aberta direto do disco. A leitura e a gravação de .xlsx não dependem de bibliotecas externas.
 
 ## Validação
 
