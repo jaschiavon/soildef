@@ -32,10 +32,11 @@ A aba Pontos é opcional. Sem pontos, a página calcula só o recalque no topo d
 Em vez de informar a carga na base e os diagramas de atrito, uma estaca circular pode ser calculada a partir de uma sondagem:
 
 - **Aba Sondagens:** uma linha por ensaio, com Sondagem (por exemplo, SP-01), Prof. (m), NSPT e Solo (um dos 15 tipos de Aoki-Velloso). Pode haver quantas sondagens forem necessárias. O NSPT de cada linha vale para a camada entre a profundidade da linha anterior (ou 0) e a desta linha.
-- **Aba Estacas** (modelo SPT): Estaca, X, Y, Diâmetro do fuste, Diâmetro da base (em branco = fuste), Prof. da base, Sondagem, Tipo de estaca (Franki, Metálica, Pré-moldada, Escavada, Escavada com bentonita, Hélice contínua ou Raiz) e Carga no topo Q (kgf). Na planilha completa, as mesmas informações ficam nas colunas Sondagem, Tipo de estaca e Carga no topo da aba Elementos, com PB em branco e sem linhas na aba Atrito.
+- **Aba Estacas** (modelo SPT): Estaca, X, Y, Diâmetro do fuste, Diâmetro da base (em branco = fuste), Prof. da base, Cota de arrasamento (opcional), Sondagem, Tipo de estaca (Franki, Metálica, Pré-moldada, Escavada, Escavada com bentonita, Hélice contínua ou Raiz) e Carga no topo Q (kgf). Na planilha completa, as mesmas informações ficam nas colunas Sondagem, Tipo de estaca e Carga no topo da aba Elementos, com PB em branco e sem linhas na aba Atrito.
 - **Métodos:** Aoki-Velloso (1975), com F1 e F2 por tipo de estaca, ou Décourt-Quaresma (1978), com α e β de Décourt (1996). O método é escolhido na página.
   - Aoki-Velloso: ponta com o NSPT da camada da base; atrito com K·α·N/F2 em cada camada.
   - Décourt-Quaresma: atrito com β·10·(N/3 + 1) kPa, com 3 ≤ N ≤ 50; ponta com α·C·Np, sendo Np a média do NSPT da camada da base, da de cima e da de baixo.
+- **Cota de arrasamento:** profundidade do topo da estaca (cm), contada a partir da boca do furo, como a Prof. da base. Em branco vale 0. Acima do arrasamento não há atrito: as camadas da sondagem acima dele não entram na resistência lateral nem na transferência de carga.
 - **Transferência de carga:** a carga Q desce pelo fuste e cada camada absorve até a sua resistência lateral. O diagrama de atrito só vai até a profundidade em que o esforço normal zera, e o atrito nunca é negativo. Se o esforço zerar antes da ponta, a carga na base é zero e não há recalque devido à ponta. Se sobrar esforço, a carga na base é Q − atrito total.
 - **Saída:** tabela com R lateral, R ponta, R última, Q, FS = R última / Q (destacado quando menor que 2), a profundidade em que o esforço zera e a carga na base. O CSV traz também o detalhe por camada.
 
@@ -44,10 +45,12 @@ Em vez de informar a carga na base e os diagramas de atrito, uma estaca circular
 Para cada elemento, a página calcula:
 
 - **W solo:** recalque do solo no eixo do elemento, logo abaixo da base, devido a todos os elementos (ponta + atrito).
-- **Encurtamento elástico:** δ = [PB·L + ∫ f(z)·z dz] / (Ep·A), com a carga no topo P = PB + atrito total. Cada trecho de atrito tem variação linear, e a integral é exata.
+- **Encurtamento elástico:** δ = [PB·(L − za) + ∫ f(z)·(z − za) dz] / (Ep·A), do topo (cota de arrasamento za, 0 se não for informada) até a base, com a carga no topo P = PB + atrito total. Cada trecho de atrito tem variação linear, e a integral é exata.
 - **W topo** = W solo + encurtamento elástico.
 
 Ep e a área da seção podem ser informados por elemento, nas colunas "Ep (kgf/cm²)" e "Área da seção (cm²)" da aba Elementos. Em branco, valem o Ep padrão e a área do fuste: π·r² (C) ou L·B (P). A coluna "Perfil" escolhe o perfil de solo usado no cálculo de W solo do elemento.
+
+A coluna "Cota de arrasamento (cm)" existe nos dois modelos. No modelo com cargas informadas, ela deve ser menor que a Prof. da base, e nenhum diagrama de atrito pode começar acima dela. O solo acima do arrasamento continua no cálculo dos recalques: o meio de Mindlin começa em z = 0. Os arquivos .DAT e as planilhas sem essa coluna usam arrasamento 0.
 
 ### Mapa de isovalores
 

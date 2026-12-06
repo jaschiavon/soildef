@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOILDEF Aoki-Lopes</title>
+<meta name="description" content="Recalques de grupos de estacas e áreas carregadas pelo método de Aoki-Lopes (Mindlin + Steinbrenner). Reimplementação do SOILDEF 3.0 em JavaScript.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: ferramenta de engenharia geotécnica
+   IDEA folha de cálculo / datasheet de laboratório de solos
+   PICTURE planta da obra: estacas e pontos coloridos pelo recalque total
+   COLOUR branco, tinta preta, faixa cobalto, zonas azul-pálidas; noite #0a0d18
+   TYPE Space Grotesk 600 + Inter
+   LAYOUT faixa de título; entrada+opções à esquerda, planta à direita; tabela abaixo; no celular empilha */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0d0f14,#e8ebf5);--mut:light-dark(#4a5163,#a3abc2);--zone:light-dark(#eef2ff,#141a2e);--rule:light-dark(#c9d2ea,#2a3352);--co:#1240e0;--co2:light-dark(#1240e0,#7d9bff);--err:light-dark(#b3261e,#ff8a80);--ok:light-dark(#0b7a3b,#6fdc9b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--co);color:#fff}
+header .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px 32px}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:6px 0 0;max-width:62ch;color:#dfe6ff}
+header .ver{font-size:14px;color:#dfe6ff}
+.grid{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--zone);border:1px solid var(--rule);border-radius:6px;padding:16px}
+.panel+.panel{margin-top:16px}
+h2{font-size:20px;margin-bottom:12px}
+h3.sub{font-size:16px;margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--rule)}
+.hint{font-size:14px;color:var(--mut);margin:0 0 10px}
+.files{display:grid;gap:8px}
+.file{display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;gap:8px;font-size:14px}
+.file span,.st{color:var(--mut);overflow-wrap:anywhere;font-size:14px}
+.file span.ok,.st.ok{color:var(--ok)}
+.st{margin-top:8px}
+label.btn,button{font:500 15px Inter,sans-serif;border:1px solid var(--co2);background:var(--bg);color:var(--co2);border-radius:4px;padding:9px 14px;cursor:pointer;min-height:40px;display:inline-flex;align-items:center;justify-content:center}
+label.btn:hover,button:hover{background:color-mix(in srgb,var(--co2) 10%,var(--bg))}
+.main{background:var(--co)!important;color:#fff!important;border-color:var(--co)!important;font-weight:600!important}
+.main:hover{background:#0d32b8!important}
+.sm{font-size:14px!important;padding:6px 10px!important;min-height:34px!important}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,label.btn:focus-within{outline:2px solid var(--co2);outline-offset:2px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.radio{display:flex;gap:8px;align-items:flex-start;font-size:15px;margin:6px 0}
+.radio input{margin-top:5px}
+.radio small{display:block;color:var(--mut);font-size:13px}
+.msg{font-size:14px;margin-top:12px;white-space:pre-wrap}
+.msg.err{color:var(--err)}
+.modelos{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:4px 0 6px}
+.modelos>div{border:1px solid var(--rule);border-radius:8px;padding:10px 12px}
+.modelos b{display:block;font-size:14px}.modelos small{display:block;color:var(--mut);font-size:12.5px;line-height:1.4;margin-top:3px}
+.prog{height:6px;background:var(--rule);border-radius:3px;margin-top:12px;overflow:hidden;display:none}
+.prog i{display:block;height:100%;width:0;background:var(--co2)}
+.obra{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;font-size:14px;margin:0}
+.obra dt{color:var(--mut)}.obra dd{margin:0;overflow-wrap:anywhere}
+.kpis{display:flex;flex-wrap:wrap;gap:1px;background:var(--rule);border:1px solid var(--rule);margin-bottom:16px}
+.kpis div{background:var(--bg);padding:10px 12px;flex:1 1 7.5em}
+.kpis b{display:block;font:600 clamp(22px,3vw,30px)/1.1 "Space Grotesk",sans-serif;white-space:nowrap}
+.kpis span{font-size:13px;color:var(--mut)}
+.mapbox{border:1px solid var(--rule);border-radius:6px;background:var(--bg)}
+.maphead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px 14px 0;align-items:baseline}
+.maphead h2{margin:0}
+.legend{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
+.legend i{display:block;width:120px;height:10px;border-radius:2px;background:linear-gradient(90deg,#fde725,#5ec962,#21918c,#3b528b,#440154)}
+.fig{position:relative;height:440px}
+.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:10px;max-width:900px}
+.fields label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+input[type=number],select{font:16px Inter,sans-serif;padding:7px 8px;border:1px solid var(--rule);border-radius:4px;background:var(--bg);color:var(--ink);min-height:40px;width:100%}
+.isoleg{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;color:var(--mut);padding:6px 14px 10px}
+.isoleg .sw{display:flex;width:170px;height:10px;border-radius:2px;overflow:hidden}
+.isoleg .sw i{flex:1}
+.fig .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:15px;text-align:center;padding:24px}
+svg text{font:13px Inter,sans-serif;fill:var(--mut);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 8px;border-radius:4px;display:none;z-index:5;white-space:nowrap}
+.scroll{overflow-x:auto;border:1px solid var(--rule);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:600;background:var(--zone);position:sticky;top:0}
+td:first-child,th:first-child{text-align:center}
+tbody tr:hover{background:var(--zone)}
+.tabhead{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;margin-bottom:12px}
+.cmp{font-size:14px;color:var(--mut);margin:0 0 12px}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(18em,1fr));gap:24px;font-size:15px;color:var(--mut)}
+.notes h3{font-size:17px;color:var(--ink);margin-bottom:6px}
+.notes p{margin:0 0 8px}
+footer{border-top:1px solid var(--rule);font-size:13px;color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 5px}.fig{height:340px}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div>
+    <h1>SOILDEF · Aoki-Lopes</h1>
+    <p>Recalques de grupos de estacas e de áreas carregadas por Mindlin, com a aproximação de Steinbrenner para solo estratificado. Entrada por planilha ou pelos arquivos .DAT do SOILDEF 3.0.</p>
+  </div>
+  <div class="ver">Unidades: cm · kgf · kgf/cm · kgf/cm²<br>Cálculo local, nada é enviado</div>
+</div></header>
+
+<main class="band"><div class="wrap">
+<div class="grid">
+  <div>
+    <section class="panel">
+      <h2>Dados de entrada</h2>
+      <p class="hint">Baixe o modelo que corresponde aos seus dados, preencha e carregue o arquivo. A aba Instruções explica cada coluna.</p>
+      <div class="modelos">
+        <div><b>Com sondagens SPT</b><small>Você informa as sondagens e, por estaca, o diâmetro, o comprimento, o tipo e a carga no topo. O atrito e a carga na base são calculados (Aoki-Velloso ou Décourt-Quaresma).</small>
+          <span class="row" style="margin:6px 0 0"><button class="sm" id="bModSptX" type="button">Modelo .xlsx</button><button class="sm" id="bModSptC" type="button">.csv</button></span></div>
+        <div><b>Com cargas informadas</b><small>Você informa a carga na base e os diagramas de atrito de cada elemento. Serve também para sapatas e áreas carregadas.</small>
+          <span class="row" style="margin:6px 0 0"><button class="sm" id="bModManX" type="button">Modelo .xlsx</button><button class="sm" id="bModManC" type="button">.csv</button></span></div>
+      </div>
+      <div class="row">
+        <label class="btn main">Carregar planilha…<input type="file" id="fPlan" accept=".xlsx,.xlsm,.csv,.txt"></label>
+      </div>
+      <div class="st" id="sPlan">Nenhuma planilha carregada.</div>
+
+      <h3 class="sub">Arquivos .DAT do SOILDEF 3.0</h3>
+      <div class="files" id="files"></div>
+      <div class="row">
+        <label class="btn sm">Selecionar vários…<input type="file" id="fMulti" multiple accept=".dat,.DAT,.txt"></label>
+        <button id="bExemplo" class="sm" type="button">Exemplo de validação</button>
+      </div>
+
+      <div class="row" id="rowExp" hidden>
+        <span class="hint" style="margin:0;align-self:center">Dados atuais em planilha:</span>
+        <button id="bExpXlsx" class="sm" type="button">.xlsx</button>
+        <button id="bExpCsv" class="sm" type="button">.csv</button>
+      </div>
+      <div class="msg" id="msgLer"></div>
+    </section>
+    <section class="panel">
+      <h2>Formulação</h2>
+      <p class="hint" style="margin-bottom:4px">4º termo da solução de Mindlin</p>
+      <label class="radio"><input type="radio" name="t4" id="t4Soildef" checked><span>Como no SOILDEF 3.0<small>k·[(z+c)² − 2cz]/R2³, a expressão do programa original.</small></span></label>
+      <label class="radio"><input type="radio" name="t4" id="t4Correto"><span>Correto (Mindlin, 1936)<small>[k(z+c)² − 2cz]/R2³.</small></span></label>
+      <label class="radio" style="margin-top:10px"><input type="checkbox" id="optNeg" checked><span>Desprezar contribuições negativas, por carga e por camada<small>Em cada camada, a parcela de cada carga só entra se for positiva, como no SOILDEF. Com as duas opções do original marcadas, a página reproduz o RECARQ.EXE.</small></span></label>
+      <h3 class="sub">Topo dos elementos</h3>
+      <div class="fields">
+        <label>Ep padrão (kgf/cm²)<input id="optEp" type="number" step="any" min="0" value="210000"></label>
+        <label>Ponto abaixo da base (cm)<input id="optDz" type="number" step="any" min="0" value="1"></label>
+      </div>
+      <p class="hint" style="margin:8px 0 0">W topo = recalque do solo no eixo do elemento, logo abaixo da base (efeito de todo o grupo), + encurtamento elástico do fuste. Ep, área da seção e perfil de solo podem ser dados por elemento na planilha.</p>
+      <div class="row"><button class="main" id="bCalc" type="button" disabled>Calcular</button></div>
+      <div class="prog" id="prog"><i></i></div>
+      <div class="msg" id="msgCalc"></div>
+    </section>
+    <section class="panel" id="pObra" hidden>
+      <h2>Obra</h2>
+      <dl class="obra" id="obra"></dl>
+    </section>
+  </div>
+
+  <div>
+    <div class="kpis" id="kpis"></div>
+    <div class="mapbox">
+      <div class="maphead"><h2 id="mapTitle">Planta: elementos e pontos</h2>
+        <select id="mapCor" hidden style="width:auto;padding:4px 8px;font-size:13px" aria-label="Valores mostrados na planta"><option value="topo">W topo dos elementos</option><option value="pts">W total nos pontos</option></select>
+        <div class="legend" id="legend" hidden><span id="lgMin"></span><i></i><span id="lgMax"></span></div></div>
+      <div class="fig" id="fig"><div class="empty" id="figEmpty">Carregue uma planilha, os arquivos .DAT ou o exemplo de validação para ver a planta.</div></div>
+    </div>
+  </div>
+</div>
+</div></main>
+
+<section class="band" id="sCap" hidden style="padding-top:0"><div class="wrap">
+  <div class="tabhead">
+    <h2 style="margin:0">Capacidade de carga pelas sondagens (kgf)</h2>
+    <div class="row" style="margin:0;align-items:center"><label style="display:flex;align-items:center;gap:8px;margin:0">Método<select id="capMet" style="width:auto"><option value="av">Aoki-Velloso (1975)</option><option value="dq">Décourt-Quaresma (1978, 1996)</option></select></label><button id="bCapCsv" type="button">Exportar CSV</button></div>
+  </div>
+  <p class="cmp" id="capRes"></p>
+  <div class="scroll" style="max-height:640px"><table>
+    <thead><tr><th>Elem.</th><th>Sondagem</th><th>Estaca</th><th>D (cm)</th><th>Topo (cm)</th><th>Base (cm)</th><th>R lateral</th><th>R ponta</th><th>R última</th><th>Carga Q</th><th>FS</th><th>Atrito até (cm)</th><th>Carga na base</th></tr></thead>
+    <tbody id="tbCap"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="sIso" hidden style="padding-top:0"><div class="wrap">
+  <section class="panel" style="margin-bottom:16px">
+    <h2>Isovalores de recalque</h2>
+    <p class="hint" id="isoHint"></p>
+    <div class="fields">
+      <label>Mapa de<select id="isoFonte"><option value="topo">Topo dos elementos (X-Y)</option><option value="malha">Malha na profundidade z</option></select></label>
+      <label class="soMalha">Profundidade z (cm)<input id="isoZ" type="number" step="any" min="0"></label>
+      <label class="soMalha">Perfil de solo<input id="isoPerfil" type="number" step="1" min="1" value="1"></label>
+      <label class="soMalha">Malha<select id="isoRes"><option value="30">Grossa (30)</option><option value="50" selected>Média (50)</option><option value="90">Fina (90)</option></select></label>
+      <label>Grandeza<select id="isoQ"></select></label>
+      <label class="soTopo">Interpolação<select id="isoInt"><option value="ct">Suave (cúbica, Clough-Tocher)</option><option value="lin">Linear</option></select></label>
+      <label>Equidistância (cm)<input id="isoEq" type="number" step="any" min="0" placeholder="automática"></label>
+    </div>
+    <div class="row soMalha"><button class="main" id="bIso" type="button">Calcular mapa</button></div>
+    <div class="prog" id="progIso"><i></i></div>
+    <div class="msg" id="msgIso"></div>
+    <div class="row" id="rowIsoExp" hidden><button class="sm" id="bIsoPng" type="button">Baixar PNG</button><button class="sm" id="bIsoCsv" type="button">Dados .csv</button></div>
+  </section>
+  <div class="mapbox">
+    <div class="maphead"><h2 id="isoTit">Curvas de isorrecalque</h2></div>
+    <div class="isoleg" id="isoLeg"></div>
+    <div class="fig" id="figIso"><canvas id="cvIso"></canvas><svg id="svIso" role="img" aria-label="Curvas de isorrecalque em planta"></svg><div class="empty" id="isoEmpty">Escolha a profundidade e clique em Calcular mapa.</div></div>
+  </div>
+</div></section>
+
+<section class="band" id="sTopo" hidden style="padding-top:0"><div class="wrap">
+  <div class="tabhead">
+    <h2 style="margin:0">Recalque no topo dos elementos (cm)</h2>
+    <div class="row" style="margin:0"><button id="bTopoCsv" type="button">Exportar CSV</button></div>
+  </div>
+  <p class="cmp" id="topoRes"></p>
+  <div class="scroll" style="max-height:640px"><table>
+    <thead><tr><th>Elem.</th><th>X</th><th>Y</th><th>Topo</th><th>Base</th><th>Carga no topo (kgf)</th><th>W solo ponta</th><th>W solo atrito</th><th>W solo</th><th>Encurt. elástico</th><th>W topo</th></tr></thead>
+    <tbody id="tbTopo"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="sRes" hidden style="padding-top:0"><div class="wrap">
+  <div class="tabhead">
+    <h2 style="margin:0">Recalques por ponto (cm)</h2>
+    <div class="row" style="margin:0">
+      <label class="btn">Comparar com RESULTS.DAT…<input type="file" id="fCmp" accept=".dat,.DAT,.txt"></label>
+      <button id="bDat" type="button">Salvar RESULTS.DAT</button>
+      <button id="bCsv" type="button">Exportar CSV</button>
+    </div>
+  </div>
+  <p class="cmp" id="cmp" hidden></p>
+  <div class="scroll" style="max-height:640px"><table>
+    <thead><tr><th>Ponto</th><th>X</th><th>Y</th><th>Z</th><th>Perfil</th><th>W ponta</th><th>W atrito</th><th>W total</th><th id="thCmp" hidden>Dif. original</th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band" style="background:var(--zone)"><div class="wrap notes">
+  <div><h3>Método</h3><p>A base é dividida em N2 anéis × N1 setores (ou N1 × N2 retângulos), e o atrito de cada diagrama em N3L trechos com pontos no perímetro do fuste. Cada carga pontual entra na solução de Mindlin; o recalque de cada camada abaixo do ponto é w(topo) − w(base) com o E e o ν da camada. Abaixo da última camada o meio é indeslocável.</p></div>
+  <div><h3>Particularidades do SOILDEF 3.0</h3><p>O original escreve o 4º termo de Mindlin como k·[(z+c)² − 2cz]/R2³, em vez de [k(z+c)² − 2cz]/R2³, e descarta, por carga e por camada, as contribuições negativas. As duas escolhas são independentes nesta página. Para cargas na superfície (c = 0) as duas formas do 4º termo coincidem com Boussinesq.</p></div>
+  <div><h3>Encurtamento elástico</h3><p>Com o topo na cota de arrasamento z<sub>a</sub> (0 se não for informada), a carga axial é N(z) = PB + ∫ f dζ de z até a base, e o encurtamento é δ = ∫ N dz /(Ep·A) de z<sub>a</sub> até a base = [PB·(L − z<sub>a</sub>) + ∫ f(z)·(z − z<sub>a</sub>) dz]/(Ep·A), calculado exatamente para diagramas de atrito lineares. A carga no topo é PB + ∫ f dz. A área padrão é a do fuste: π·RS² (C) ou L·B (P). Nas estacas com sondagem, o atrito começa no arrasamento. O solo acima do arrasamento continua no cálculo dos recalques (meio de Mindlin a partir de z = 0).</p></div>
+  <div><h3>Validação e porte</h3><p>O exemplo embutido (78 estacas, 77 pontos, 9 camadas) traz a saída do RECARQ.EXE original; no modo compatível o erro máximo é de cerca de 0,003%. Não há limite fixo de elementos ou pontos: o cálculo é dividido entre os núcleos do processador. O elemento retangular "P" não foi validado contra o original.</p></div>
+</div></section>
+
+<footer class="band"><div class="wrap">SOILDEF 3.0 original: P.C. Aoki e N. Aoki, 1989. Método: Aoki e Lopes, 1975. Esta página é uma reimplementação independente. Funciona sem internet: aberta direto do disco, a página lê e grava .xlsx e .csv sozinha.</div></footer>
+<div id="tip"></div>
+
+<script id="exemplo" type="application/json">{"OBRA":"\"\"\r\n\"\"\r\n\"\"\r\n\"\",\"\",\"\"\r\n","SOLO":"1\r\n9\r\n9\r\n500\r\n40\r\n0.3\r\n700\r\n340\r\n0.3\r\n1000\r\n80\r\n0.3\r\n1500\r\n736\r\n0.3\r\n2400\r\n46.22222222\r\n0.3\r\n2600\r\n1600\r\n0.3\r\n2900\r\n104\r\n0.3\r\n3400\r\n656\r\n0.3\r\n3700\r\n1600\r\n0.3","CARGA":"78\r\n8\r\nc\r\n2005\r\n1365\r\n25\r\n25\r\n1200\r\n0\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n455\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1455\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1705\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1955\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2955\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n3225\r\n1365\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n3582\r\n1365\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n3826\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4065\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n5065\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n5315\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n5565\r\n1365\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n705\r\n1351\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1205\r\n1351\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2205\r\n1351\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2705\r\n1351\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4315\r\n1351\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4815\r\n1351\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n5815\r\n1351\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n955\r\n1316\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2455\r\n1316\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4565\r\n1317.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n6065\r\n1316\r\n25\r\n25\r\n1200\r\n5022.128562\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n3225\r\n1218\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n205\r\n1175\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n5315\r\n1175.52\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n455\r\n1115\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n955\r\n1115\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n1455\r\n1115\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n1705\r\n1126\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1955\r\n1115\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n4065\r\n1115.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n4565\r\n1115.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n2455\r\n1100\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n2975\r\n1115\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n5065\r\n1115.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n5565\r\n1115.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n6065\r\n1115\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n740\r\n1011\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n1170\r\n1011\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n2240\r\n1011\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n2670\r\n1011\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n3814\r\n1025.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n4350\r\n1011.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n4779.75\r\n1011.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n5850\r\n1011.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n205\r\n985\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n5315\r\n985.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n6065\r\n927\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n336\r\n895\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1490\r\n905\r\n25\r\n25\r\n1200\r\n0\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n1920\r\n905\r\n25\r\n25\r\n1200\r\n1022.128562\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n5175\r\n895.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n5455\r\n895.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n596\r\n865\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1312\r\n865\r\n25\r\n25\r\n1200\r\n3022.128562\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n1705\r\n875\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n2126\r\n865\r\n25\r\n25\r\n1200\r\n3022.128562\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n2814\r\n865\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n3079\r\n875\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n3874.99\r\n872.02\r\n30\r\n30\r\n2800\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n18.84955592\r\n18.84955592\r\n201\r\n700\r\n50.26548246\r\n50.26548246\r\n701\r\n1200\r\n77.91149781\r\n77.91149781\r\n1201\r\n1600\r\n131.9468915\r\n131.9468915\r\n1601\r\n1700\r\n144.5132621\r\n144.5132621\r\n1701\r\n1800\r\n94.24777961\r\n94.24777961\r\n1801\r\n2600\r\n50.26548246\r\n50.26548246\r\n2601\r\n2800\r\n395.8406744\r\n395.8406744\r\nc\r\n4208\r\n865.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4894\r\n865.02\r\n25\r\n25\r\n1200\r\n5022.128562\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n5710\r\n865.02\r\n25\r\n25\r\n1200\r\n0\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n5850\r\n865.02\r\n25\r\n25\r\n1200\r\n0\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\nc\r\n830\r\n845\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1055\r\n845\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2330\r\n850\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2555\r\n850\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4440\r\n850.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4665\r\n850.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n855\r\n720\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n1080\r\n720\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2355\r\n720\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n2580\r\n720\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n4465\r\n720.02\r\n25\r\n25\r\n2700\r\n0\r\n10\r\n10\r\n6\r\n8\r\n8\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817\r\n1201\r\n1600\r\n109.9557429\r\n109.9557429\r\n1601\r\n1700\r\n120.4277184\r\n120.4277184\r\n1701\r\n1800\r\n78.53981634\r\n78.53981634\r\n1801\r\n2600\r\n41.88790205\r\n41.88790205\r\n2601\r\n2700\r\n329.8672286\r\n329.8672286\r\nc\r\n596\r\n705\r\n25\r\n25\r\n1200\r\n6022.128562\r\n10\r\n10\r\n6\r\n8\r\n3\r\n100\r\n200\r\n15.70796327\r\n15.70796327\r\n201\r\n700\r\n41.88790205\r\n41.88790205\r\n701\r\n1200\r\n64.92624817\r\n64.92624817","PONTOS":"77\r\n1312\r\n705\r\n1201\r\n1\r\n1705\r\n695\r\n2801\r\n1\r\n2126\r\n705\r\n1201\r\n1\r\n4690\r\n720.02\r\n2701\r\n1\r\n2814\r\n705\r\n1201\r\n1\r\n3890\r\n697.02\r\n2701\r\n1\r\n4208\r\n705.02\r\n2701\r\n1\r\n4894\r\n705.02\r\n1201\r\n1\r\n5710\r\n705.02\r\n1201\r\n1\r\n5850\r\n705.02\r\n1201\r\n1\r\n336\r\n675\r\n2701\r\n1\r\n1490\r\n665\r\n1201\r\n1\r\n1920\r\n665\r\n1201\r\n1\r\n2989.96\r\n657\r\n1201\r\n1\r\n5175\r\n675.02\r\n2701\r\n1\r\n5455\r\n675.02\r\n2701\r\n1\r\n6065\r\n643.02\r\n2701\r\n1\r\n205\r\n585\r\n2701\r\n1\r\n5315\r\n585.02\r\n2701\r\n1\r\n740\r\n559\r\n2801\r\n1\r\n1170.25\r\n559\r\n2801\r\n1\r\n2241\r\n559\r\n2801\r\n1\r\n2670\r\n559\r\n2801\r\n1\r\n4350\r\n559\r\n2801\r\n1\r\n4780\r\n559\r\n2801\r\n1\r\n5850\r\n559.02\r\n2801\r\n1\r\n455\r\n455\r\n2801\r\n1\r\n955\r\n455\r\n2801\r\n1\r\n1455\r\n455\r\n2801\r\n1\r\n1705\r\n445\r\n2701\r\n1\r\n1955\r\n455\r\n2801\r\n1\r\n2455\r\n455\r\n2801\r\n1\r\n2955\r\n455\r\n2801\r\n1\r\n4065\r\n455.02\r\n2801\r\n1\r\n4565\r\n455.02\r\n2801\r\n1\r\n5065\r\n455.02\r\n2801\r\n1\r\n5565\r\n455.02\r\n2801\r\n1\r\n6065\r\n455.02\r\n2701\r\n1\r\n205\r\n397\r\n2701\r\n1\r\n5315\r\n394.52\r\n2701\r\n1\r\n955\r\n254\r\n2701\r\n1\r\n2455\r\n253\r\n2701\r\n1\r\n4565\r\n254\r\n2701\r\n1\r\n6065\r\n254\r\n1201\r\n1\r\n705\r\n219\r\n2701\r\n1\r\n1205\r\n219\r\n2701\r\n1\r\n2206\r\n219\r\n2701\r\n1\r\n2705\r\n219\r\n2701\r\n1\r\n4315\r\n219.02\r\n2701\r\n1\r\n4815\r\n219\r\n2701\r\n1\r\n5815\r\n219\r\n2701\r\n1\r\n205\r\n205\r\n1201\r\n1\r\n455\r\n205\r\n2701\r\n1\r\n1455\r\n205\r\n2701\r\n1\r\n1705\r\n205\r\n2701\r\n1\r\n1955\r\n205\r\n2701\r\n1\r\n2955\r\n205\r\n2701\r\n1\r\n3205\r\n205\r\n2701\r\n1\r\n3813\r\n204.02\r\n1201\r\n1\r\n4065\r\n204.02\r\n2701\r\n1\r\n5065\r\n205\r\n2701\r\n1\r\n5315\r\n205\r\n2701\r\n1\r\n5565\r\n205\r\n2701\r\n1\r\n3212\r\n1078\r\n2801\r\n1\r\n3449.96\r\n1089.5\r\n2801\r\n1\r\n3684.5\r\n1078\r\n2701\r\n1\r\n3212\r\n875\r\n2801\r\n1\r\n3449.96\r\n863.52\r\n2701\r\n1\r\n3685.5\r\n875.02\r\n2701\r\n1\r\n3212\r\n665\r\n2801\r\n1\r\n3452.48\r\n665\r\n2701\r\n1\r\n3627.48\r\n676.5\r\n1201\r\n1\r\n3802.86\r\n596\r\n2701\r\n1\r\n3212\r\n481\r\n2801\r\n1\r\n3452.48\r\n481\r\n2701\r\n1\r\n3537.36\r\n341\r\n1201\r\n1\r\n3802.87\r\n341\r\n2701\r\n1","RESULTS":"1,4.886606639999501E-002,10.39967222024939,10.44853828664938\r\n2,1.530701851950744E-003,.9309414852736589,.9324721871256096\r\n3,4.459845485956762E-002,10.99876257795838,11.04336103281794\r\n4,1.810163812060371E-003,1.490682818434957,1.492492982247017\r\n5,1.126660454106692E-002,11.23459079526686,11.24585739980793\r\n6,1.225520469505822E-003,1.36258757601849,1.363813096487996\r\n7,1.432426027864788E-003,1.448796107765877,1.450228533793742\r\n8,5.344778918875467E-002,9.451784618908366,9.505232408097122\r\n9,1.780347609471644E-002,7.276224629087723,7.29402810518244\r\n10,1.74857564819046E-002,6.739760816513259,6.757246572995164\r\n11,2.185804550275028E-003,.9644402534952072,.9666260580454823\r\n12,3.9415680900119E-002,9.485282748415038,9.524698429315157\r\n13,3.879852111571037E-002,9.703964765527648,9.742763286643358\r\n14,8.74427022957122E-003,9.379044041333557,9.387788311563128\r\n15,1.924711997613171E-003,1.135516675811998,1.137441387809611\r\n16,1.872808720882167E-003,1.040697203940312,1.042570012661194\r\n17,1.556501200382212E-003,.6836541970747502,.6852106982751324\r\n18,1.980366097942423E-003,.7550670141601793,.7570473802581217\r\n19,1.830322868767247E-003,.9669079644180488,.9687382872868161\r\n20,1.5587321728438E-003,.7629328532763233,.7644915854491671\r\n21,1.609521893547935E-003,.8160655286536738,.8176750505472217\r\n22,1.229875234988341E-003,.8719925980263185,.8732224732613068\r\n23,9.859067448098906E-004,.8925448123637938,.8935307191086037\r\n24,9.490320502872112E-004,.822636775554577,.8235858076048642\r\n25,1.103757782093719E-003,.7365736830161473,.737677440798241\r\n26,1.017117244603152E-003,.4837059251159346,.4847230423605377\r\n27,1.376639029424067E-003,.5384998067867141,.5398764458161381\r\n28,1.554772581263887E-003,.6981955125052932,.6997502850865571\r\n29,1.507541971491419E-003,.6804077798842471,.6819153218557384\r\n30,2.261660460147201E-003,1.018589135095415,1.020850795555562\r\n31,1.329534048316972E-003,.7070499623198447,.7083794963681617\r\n32,1.069962871046962E-003,.7853168155856037,.7863867784566507\r\n33,8.282793696218752E-004,.7063588934618457,.7071871728314675\r\n34,8.106297439728186E-004,.68062730193499,.6814379316789628\r\n35,9.902213600830646E-004,.69472874738563,.695718968745713\r\n36,1.0888353728801E-003,.6010751510784743,.6021639864513544\r\n37,1.031715218137316E-003,.5050059952495877,.5060377104677249\r\n38,1.373189747259691E-003,.5618269210463981,.5632001107936577\r\n39,1.87126674679505E-003,.6280863936213501,.6299576603681452\r\n40,1.634780692583291E-003,.7836179389851005,.7852527196776837\r\n41,2.251417223681253E-003,.8042797156552943,.8065311328789756\r\n42,1.507118922145E-003,.9216071953552086,.9231143142773536\r\n43,1.378470233118947E-003,.8210066766017696,.8223851468348886\r\n44,8.340355001566028E-003,3.233721737529462,3.242062092531028\r\n45,2.132522326163858E-003,.7140470619235414,.7161795842497053\r\n46,2.185003032008878E-003,.8042867415198788,.8064717445518876\r\n47,1.668241320541188E-003,.8786048141811877,.880273055501729\r\n48,1.293681046402324E-003,.8780027407410301,.8792964217874325\r\n49,1.224585590428652E-003,.8075617399391345,.8087863255295632\r\n50,1.43363568510014E-003,.7577261281269462,.7591597638120463\r\n51,1.261489103227073E-003,.5320487711493185,.5333102602525456\r\n52,1.741284970794775E-002,3.562754980873802,3.580167830581749\r\n53,1.946572230159886E-003,.6216991076673961,.623645679897556\r\n54,2.089825247750511E-003,.8088294704130922,.8109192956608426\r\n55,1.974826193518259E-003,.8247072952230179,.8266821214165362\r\n56,1.827997261825001E-003,.8448461345015811,.8466741317634061\r\n57,1.132711743987632E-003,.8386652224431107,.8397979341870984\r\n58,1.029117032132531E-003,.8107193521603386,.8117484691924711\r\n59,5.970908855394599E-003,5.132444331846081,5.138415240701476\r\n60,1.097566799388624E-003,.7950985993242728,.7961961661236615\r\n61,1.448195545140102E-003,.703627850965405,.7050760465105451\r\n62,1.419225657561272E-003,.652576906472869,.6539961321304303\r\n63,1.346645105753694E-003,.5929093553934265,.5942560004991801\r\n64,7.869339449066579E-004,1.213094596977298,1.213881530922205\r\n65,7.54833154833438E-004,1.003479588734797,1.004234421889631\r\n66,1.153728870316688E-003,1.68056626985459,1.681719998724907\r\n67,7.978433771842472E-004,1.000803840315249,1.001601683692433\r\n68,1.145031703372302E-003,1.286505677189922,1.287650708893294\r\n69,1.167462943456051E-003,1.503496003524622,1.504663466468078\r\n70,7.858710873405965E-004,.8036788002296985,.8044646713170391\r\n71,1.125910832099283E-003,1.126392558634838,1.127518469466938\r\n72,6.79010023453995E-003,8.086133634739561,8.0929237349741\r\n73,1.164622756712396E-003,1.133815186308199,1.134979809064911\r\n74,7.571761143901995E-004,.6801086683242623,.6808658444386525\r\n75,1.082755088945371E-003,.9817706993186327,.9828534544075781\r\n76,5.927111751780684E-003,5.772853113027887,5.778780224779668\r\n77,1.07397408548578E-003,.8866841132343406,.8877580873198264\r\n"}</script>
+<script>
+{
+// ================================================================= leitura dos .DAT
+class ErroLeitura extends Error{constructor(arq,lin,msg){super(`${arq}, linha ${lin}: ${msg}`)}}
+class Leitor{
+  constructor(txt,nome){this.nome=nome;this.l=txt.replace(/\r/g,'').split('\n');this.i=0}
+  bruto(desc){
+    while(this.i<this.l.length&&this.l[this.i].trim()==='')this.i++;
+    if(this.i>=this.l.length)throw new ErroLeitura(this.nome,this.l.length,`fim do arquivo inesperado (faltou: ${desc})`);
+    return this.l[this.i++].trim();
+  }
+  num(desc){
+    const v=this.bruto(desc),s=v.replace(/^"|"$/g,'').trim().replace(/[dD]/,'E');
+    const n=s===''?NaN:Number(s);
+    if(!Number.isFinite(n))throw new ErroLeitura(this.nome,this.i,`esperado número para ${desc}, encontrado "${v}"`);
+    return n;
+  }
+  int(desc){const n=this.num(desc);if(!Number.isInteger(n))throw new ErroLeitura(this.nome,this.i,`esperado inteiro para ${desc}, encontrado ${n}`);return n}
+  txt(desc){return this.bruto(desc).replace(/^"|"$/g,'')}
+}
+const limpa=s=>(s||'').trim().replace(/^"|"$/g,'').trim();
+function lerObra(t){
+  const l=t.replace(/\r/g,'').split('\n');
+  const data=(l[3]||'').split(',').map(limpa).filter(x=>x).join('/');
+  return {cliente:limpa(l[0]),obra:limpa(l[1]),titulo:limpa(l[2]),data};
+}
+function lerSolo(t,nome){
+  const r=new Leitor(t,nome),np=r.int('número de perfis');r.int('número máximo de camadas');
+  const perfis=[];
+  for(let p=1;p<=np;p++){
+    const n=r.int(`nº de camadas do perfil ${p}`),cam=[];
+    for(let c=1;c<=n;c++){
+      const zb=r.num(`profundidade da base (perfil ${p}, camada ${c})`),E=r.num(`módulo E (perfil ${p}, camada ${c})`),nu=r.num(`Poisson (perfil ${p}, camada ${c})`);
+      if(E<=0)throw new ErroLeitura(nome,r.i,`módulo E deve ser positivo`);
+      if(nu<0||nu>=.5)throw new ErroLeitura(nome,r.i,`coeficiente de Poisson fora de [0; 0,5)`);
+      cam.push([zb,E,nu]);
+    }
+    perfis.push(cam);
+  }
+  return perfis;
+}
+function lerCarga(t,nome){
+  const r=new Leitor(t,nome),nel=r.int('número de elementos');r.int('número máximo de diagramas');
+  const els=[];
+  for(let k=1;k<=nel;k++){
+    const q=s=>`${s} (elemento ${k})`,tipo=r.txt(q('tipo')).toUpperCase();let e;
+    if(tipo==='C')e={tipo,x:r.num(q('x')),y:r.num(q('y')),rs:r.num(q('raio do fuste')),rb:r.num(q('raio da base')),L:r.num(q('profundidade da base')),PB:r.num(q('carga na base')),n1p:r.int(q('N1P')),n2p:r.int(q('N2P')),n1l:r.int(q('N1L')),n3l:r.int(q('N3L'))};
+    else if(tipo==='P')e={tipo,x:r.num(q('x')),y:r.num(q('y')),sl:r.num(q('lado L')),sb:r.num(q('lado B')),L:r.num(q('profundidade da base')),PB:r.num(q('carga na base')),n1p:r.int(q('N1')),n2p:r.int(q('N2')),n1l:r.int(q('N1L')),n2l:r.int(q('N2L')),n3l:r.int(q('N3L')),ang:r.num(q('ângulo'))};
+    else throw new ErroLeitura(nome,r.i,`tipo de elemento "${tipo}" desconhecido (use C ou P) no elemento ${k}`);
+    const nd=r.int(q('número de diagramas'));e.diags=[];e.id=k;
+    for(let d=1;d<=nd;d++)e.diags.push([r.num(q(`D1 do diagrama ${d}`)),r.num(q(`D2 do diagrama ${d}`)),r.num(q(`F1 do diagrama ${d}`)),r.num(q(`F2 do diagrama ${d}`))]);
+    els.push(e);
+  }
+  return els;
+}
+function lerPontos(t,nome){
+  const r=new Leitor(t,nome),n=r.int('número de pontos'),pts=[];
+  for(let k=1;k<=n;k++)pts.push([r.num(`x (ponto ${k})`),r.num(`y (ponto ${k})`),r.num(`z (ponto ${k})`),r.int(`perfil (ponto ${k})`),k]);
+  return pts;
+}
+function lerResults(t){
+  return t.replace(/\r/g,'').split('\n').map(s=>s.trim()).filter(s=>s).map(s=>s.split(',').map(Number)).filter(a=>a.length>=4&&a.every(Number.isFinite));
+}
+
+// ================================================================= planilha (.xlsx / .csv)
+const ABAS={obra:'Obra',solo:'Solo',sondagens:'Sondagens',elementos:'Elementos',atrito:'Atrito',pontos:'Pontos'};
+const COLS={
+  obra:['Campo','Valor'],
+  solo:['Perfil','Camada','Prof. da base (cm)','E (kgf/cm²)','ν Poisson'],
+  sondagens:['Sondagem','Prof. (m)','NSPT','Solo'],
+  elementos:['Elemento','Tipo (C/P)','X (cm)','Y (cm)','Raio fuste RS ou lado L (cm)','Raio base RB ou lado B (cm)','Ângulo lado L (°)','Prof. da base (cm)','Carga na base PB (kgf)','N1','N2','N1L','N2L','N3L','Perfil','Ep (kgf/cm²)','Área da seção (cm²)','Sondagem','Tipo de estaca','Carga no topo Q (kgf)'],
+  atrito:['Elemento','D1 (cm)','D2 (cm)','F1 (kgf/cm)','F2 (kgf/cm)'],
+  pontos:['Ponto','X (cm)','Y (cm)','Z (cm)','Perfil']
+};
+const PADRAO={n1:10,n2:10,n1l:6,n2l:6,n3l:8};
+// Três arranjos de planilha. A leitura é a mesma para todos: as colunas são achadas pelo título.
+//  spt: estacas calculadas pelas sondagens (aba Estacas, sem aba Atrito)
+//  manual: carga na base e diagramas de atrito informados (sem aba Sondagens)
+//  completo: os dois tipos de elemento na mesma planilha
+// ORDEM_EL: ordem das colunas das planilhas antigas sem títulos (não mudar)
+const ORDEM_EL=['id','tipo','x','y','s1','s2','ang','L','PB','n1','n2','n1l','n2l','n3l','perfil','Ep','A','sond','estaca','Q'];
+const ROT_EL={...Object.fromEntries(ORDEM_EL.map((k,i)=>[k,COLS.elementos[i]])),dfuste:'Diâmetro do fuste (cm)',dbase:'Diâmetro da base (cm)',za:'Cota de arrasamento (cm)'};
+const CHAVES_MAN=['id','tipo','x','y','s1','s2','ang','L','za','PB','n1','n2','n1l','n2l','n3l','perfil','Ep','A'],CHAVES_COMP=[...CHAVES_MAN,'sond','estaca','Q'];
+const COLS_EL_SPT=['Estaca','X (cm)','Y (cm)','Diâmetro do fuste (cm)','Diâmetro da base (cm)','Prof. da base (cm)',ROT_EL.za,'Sondagem','Tipo de estaca','Carga no topo Q (kgf)','Perfil','Ep (kgf/cm²)','Área da seção (cm²)','N1','N2','N1L','N3L'];
+const LEIAUTES={
+  spt:{nome:'com sondagens SPT',abas:['obra','solo','sondagens','elementos','pontos'],abaEl:'Estacas',colsEl:COLS_EL_SPT},
+  manual:{nome:'com cargas informadas',abas:['obra','solo','elementos','atrito','pontos'],abaEl:'Elementos',chaves:CHAVES_MAN,colsEl:CHAVES_MAN.map(k=>ROT_EL[k])},
+  completo:{nome:'completa (sondagens SPT e cargas informadas)',abas:['obra','solo','sondagens','elementos','atrito','pontos'],abaEl:'Elementos',chaves:CHAVES_COMP,colsEl:CHAVES_COMP.map(k=>ROT_EL[k])}};
+const nomeAba=(ch,lay)=>ch==='elementos'?LEIAUTES[lay].abaEl:ABAS[ch];
+// título da coluna -> campo; sem títulos reconhecíveis, vale a ordem da planilha completa (arquivos antigos)
+function mapaElementos(cab){
+  const T=[['tipo',h=>h.startsWith('tipo')&&!h.includes('estaca')],['estaca',h=>/^tipo d[ae] estaca/.test(h)],
+    ['id',h=>/^(elemento|estaca|elem\b)/.test(h)],['x',h=>/^x\b/.test(h)],['y',h=>/^y\b/.test(h)],
+    ['dfuste',h=>/^diam\S* (do )?fuste/.test(h)],['dbase',h=>/^diam\S* (da )?base/.test(h)],
+    ['za',h=>h.includes('arrasamento')],['s1',h=>/^raio (do )?fuste/.test(h)],['s2',h=>/^raio (da )?base/.test(h)],['ang',h=>h.startsWith('angulo')],
+    ['L',h=>h.startsWith('prof')],['PB',h=>h.startsWith('carga na base')],['Q',h=>h.startsWith('carga no topo')],
+    ['n1',h=>h==='n1'],['n2',h=>h==='n2'],['n1l',h=>h==='n1l'],['n2l',h=>h==='n2l'],['n3l',h=>h==='n3l'],
+    ['perfil',h=>h.startsWith('perfil')],['Ep',h=>/^ep\b/.test(h)],['A',h=>h.startsWith('area')],['sond',h=>h.startsWith('sondagem')]];
+  const M={};
+  (cab||[]).forEach((v,j)=>{const h=normTxt(v);if(!h)return;for(const[k,f]of T)if(M[k]==null&&f(h)){M[k]=j;break}});
+  if(M.id==null||Object.keys(M).length<4){for(const k in M)delete M[k];ORDEM_EL.forEach((k,j)=>{M[k]=j})}
+  return M;
+}
+function instrucoes(lay){
+  const Lt=LEIAUTES[lay],tem=ch=>Lt.abas.includes(ch),aEl=Lt.abaEl.toUpperCase(),l=[];
+  const solos='Areia, Areia siltosa, Areia silto-argilosa, Areia argilosa, Areia argilo-siltosa, Silte, Silte arenoso, Silte areno-argiloso, Silte argiloso, Silte argilo-arenoso, Argila, Argila arenosa, Argila areno-siltosa, Argila siltosa, Argila silto-arenosa';
+  const transf=['  A carga Q desce pelo fuste e cada camada absorve até a sua resistência lateral. Se o esforço normal zerar antes da ponta,',
+    '    o atrito termina nessa profundidade e a carga na base é zero. Se sobrar esforço na ponta, a carga na base é PB = Q − atrito total.',
+    '  O método de cálculo (Aoki-Velloso ou Décourt-Quaresma) é escolhido na página.'];
+  l.push(`SOILDEF · Aoki-Lopes: planilha ${Lt.nome}`,'',
+    'Unidades: cm, kgf, kgf/cm (atrito) e kgf/cm² (módulo E). Nas sondagens, a profundidade é em metros.',
+    'A primeira linha de cada aba é o cabeçalho. As colunas são reconhecidas pelo título: não altere os títulos. Linhas em branco são ignoradas.',
+    'As linhas que vêm no modelo são um exemplo: apague-as ou substitua-as pelos dados da obra.',
+    'A página oferece dois modelos: com sondagens SPT (o atrito e a carga na base são calculados a partir da carga no topo)',
+    '  e com cargas informadas (você dá a carga na base e os diagramas de atrito). A página lê os dois e também planilhas que misturem os dois tipos.',
+    '','OBRA (opcional): cliente, obra, título e data.','',
+    'SOLO: uma linha por camada, de cima para baixo, para o cálculo dos recalques. A camada 1 começa em z = 0.',
+    `  Perfil: número do perfil (1, 2, 3...). Cada elemento escolhe o seu perfil na aba ${Lt.abaEl}; cada ponto, na aba Pontos.`,
+    '  Prof. da base: profundidade da base da camada, crescente dentro do perfil.',
+    '  Abaixo da base da última camada o meio é considerado indeslocável.','');
+  if(tem('sondagens'))l.push('SONDAGENS: uma linha por ensaio SPT, de cima para baixo, para cada sondagem. Pode haver quantas sondagens forem necessárias.',
+    `  Sondagem: identificação (por exemplo, SP-01), usada na coluna Sondagem da aba ${Lt.abaEl}.`,
+    '  Prof. (m): profundidade do ensaio. O NSPT vale para a camada entre a profundidade da linha anterior (ou 0) e a desta linha.',
+    `  Solo: escolha na lista um dos 15 tipos: ${solos}.`,
+    '    Use só a textura principal: sem compacidade, consistência ou cor (por exemplo, "argila siltosa muito mole, cinza" entra como Argila siltosa).','');
+  if(lay==='spt')l.push(`${aEl}: uma linha por estaca. Não há limite de linhas.`,
+    '  Estaca: número de identificação, único. X e Y: coordenadas do centro (cm).',
+    '  Diâmetro do fuste e Diâmetro da base (cm): base em branco = igual ao fuste (use uma base maior para Franki ou base alargada).',
+    '  Prof. da base: profundidade da ponta da estaca (cm), contada a partir da boca do furo da sondagem (z = 0).',
+    '  Cota de arrasamento (opcional): profundidade do topo da estaca (cm), contada também a partir da boca do furo. Em branco: 0 (topo na boca do furo).',
+    '    O comprimento da estaca é Prof. da base − Cota de arrasamento. Acima do arrasamento não há atrito, e o encurtamento é contado a partir do topo.',
+    `  Sondagem: a sondagem usada no cálculo. Tipo de estaca: escolha na lista (${ESTACAS.map(t=>t[1]).join(', ')}).`,
+    '  Carga no topo Q (kgf): carga aplicada na cabeça da estaca.',...transf,
+    '  Perfil, Ep e Área da seção (opcionais): perfil de solo da aba Solo, para o recalque; módulo e área do fuste, para o encurtamento elástico.',
+    '    Em branco: perfil 1, o Ep padrão da página e a área π·D²/4 do fuste.',
+    `  N1, N2, N1L, N3L (opcionais): divisões da base (N1 na circunferência, N2 no raio) e pontos no perímetro do fuste. Em branco: ${PADRAO.n1}, ${PADRAO.n2}, ${PADRAO.n1l} e ${PADRAO.n3l}.`,'');
+  else{l.push(`${aEl}: uma linha por estaca, tubulão, sapata ou área carregada. Não há limite de linhas.`,
+    '  Elemento: número de identificação, único (usado na aba Atrito).',
+    '  Tipo C (circular): X e Y do centro; RS = raio do fuste; RB = raio da base.',
+    '  Tipo P (retangular): X e Y de um canto; lado L faz o ângulo indicado com o eixo x; lado B perpendicular.',
+    '  Prof. da base: cota da base (cm). Área carregada na superfície: Prof. da base = 0 e nenhuma linha na aba Atrito.',
+    '  Carga na base PB: carga total aplicada na base (kgf), distribuída uniformemente.',
+    `  N1, N2: divisões da base. C: N1 na circunferência e N2 no raio. P: N1 ao longo de L e N2 ao longo de B. Em branco: ${PADRAO.n1} e ${PADRAO.n2}.`,
+    `  N1L: pontos no perímetro do fuste (em P, por lado L). N2L: só para P, por lado B. N3L: trechos por diagrama de atrito. Em branco: ${PADRAO.n1l}, ${PADRAO.n2l} e ${PADRAO.n3l}.`,
+    '  Perfil: perfil de solo sob o elemento, usado no recalque do topo. Em branco: 1.',
+    '  Ep e Área da seção: módulo de elasticidade e área da seção do fuste, para o encurtamento elástico. Em branco: o Ep padrão da página e a área do fuste (π·RS² no tipo C, L·B no tipo P).',
+    '  Cota de arrasamento (opcional): profundidade do topo do elemento (cm). Em branco: 0. Deve ser menor que a Prof. da base,',
+    '    e os diagramas de atrito não podem começar acima dela. O encurtamento elástico é contado a partir do topo. Carga no topo = PB + atrito total.');
+    if(lay==='completo')l.push('  Sondagem, Tipo de estaca e Carga no topo Q (só para o tipo C): com a sondagem preenchida, o atrito e a carga na base são calculados.',
+      `    Nesses elementos deixe PB em branco e não use a aba Atrito. Tipos de estaca: ${ESTACAS.map(t=>t[1]).join(', ')}. RB em branco = RS.`,...transf.map(s=>'  '+s));
+    l.push('')}
+  if(tem('atrito'))l.push('ATRITO: uma linha por diagrama de atrito lateral, com o número do elemento.',
+    '  O atrito por unidade de comprimento (kgf/cm) varia linearmente de F1 na profundidade D1 a F2 na profundidade D2.',
+    '  Um elemento pode ter quantos diagramas forem necessários.','');
+  l.push('PONTOS (opcional): pontos adicionais onde o recalque do solo é calculado. Perfil em branco = 1.',
+    '  O recalque no topo de cada elemento é calculado sempre, sem precisar desta aba.',
+    '  Evite pontos exatamente na cota de uma carga: use, por exemplo, 1 cm abaixo da ponta da estaca.','',
+    `Versão .csv: um único arquivo, separador ";" e vírgula decimal. Cada aba começa por uma linha ${Lt.abas.map(ch=>'#'+nomeAba(ch,lay).toUpperCase()).join(', ')}, seguida do cabeçalho.`);
+  return l;
+}
+class ErroPlan extends Error{constructor(aba,lin,msg){super(`Aba ${aba}, linha ${lin}: ${msg}`)}}
+const semAcento=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+function chaveAba(n){const s=semAcento(n).replace(/^#/,'');
+  if(s.startsWith('obra'))return 'obra';if(s.startsWith('solo')||s.startsWith('perf'))return 'solo';
+  if(s.startsWith('elem')||s.startsWith('carga')||s.startsWith('estac'))return 'elementos';if(s.startsWith('atrit'))return 'atrito';
+  if(s.startsWith('pont'))return 'pontos';if(s.startsWith('sond')||s.startsWith('spt'))return 'sondagens';return null}
+function numCel(v,aba,lin,col,padrao){
+  if(typeof v==='number')return v;
+  const s=String(v??'').trim();
+  if(s===''){if(padrao!==undefined)return padrao;throw new ErroPlan(aba,lin,`falta o valor de "${col}"`)}
+  if(s.includes('.')&&s.includes(','))throw new ErroPlan(aba,lin,`"${s}" em "${col}": não use separador de milhar`);
+  const n=Number(s.replace(',','.'));
+  if(!Number.isFinite(n))throw new ErroPlan(aba,lin,`"${col}" deve ser um número (encontrado "${s}")`);
+  return n;
+}
+function intCel(v,aba,lin,col,padrao,min=1){
+  const n=numCel(v,aba,lin,col,padrao);
+  if(!Number.isInteger(n)||n<min)throw new ErroPlan(aba,lin,`"${col}" deve ser um inteiro ≥ ${min} (encontrado ${n})`);
+  return n;
+}
+// abas: {chave:{nome, linhas:[{lin, c:[...]}]}}
+function interpretar(abas){
+  const corpo=(ch,obrig)=>{const a=abas[ch];
+    if(!a){if(obrig)throw new Error(`A planilha não tem a aba "${ABAS[ch]}".`);return {nome:ABAS[ch],ls:[]}}
+    const ls=a.linhas.filter(l=>l.c.some(v=>String(v??'').trim()!==''));return {nome:a.nome,cab:ls.length?ls[0].c:[],ls:ls.slice(1)}};
+  // Obra
+  let obra=null;const O=corpo('obra',false);
+  if(O.ls.length){obra={cliente:'',obra:'',titulo:'',data:''};
+    for(const{c}of O.ls){const k=semAcento(c[0]??''),r=c[1];let v=String(r??'').trim();
+      if(typeof r==='number'&&k.startsWith('data')&&r>20000&&r<80000){const dt=new Date(Date.UTC(1899,11,30)+Math.round(r)*864e5);v=`${String(dt.getUTCDate()).padStart(2,'0')}/${String(dt.getUTCMonth()+1).padStart(2,'0')}/${dt.getUTCFullYear()}`}
+      if(k.startsWith('client'))obra.cliente=v;else if(k.startsWith('obra'))obra.obra=v;else if(k.startsWith('titul'))obra.titulo=v;else if(k.startsWith('data'))obra.data=v}}
+  // Solo
+  const S=corpo('solo',true),mp=new Map();
+  for(const{lin,c}of S.ls){const a=S.nome;
+    const p=intCel(c[0],a,lin,'Perfil',1),zb=numCel(c[2],a,lin,COLS.solo[2]),E=numCel(c[3],a,lin,COLS.solo[3]),nu=numCel(c[4],a,lin,COLS.solo[4]);
+    if(zb<=0)throw new ErroPlan(a,lin,'a profundidade da base deve ser positiva');
+    if(E<=0)throw new ErroPlan(a,lin,'o módulo E deve ser positivo');
+    if(nu<0||nu>=.5)throw new ErroPlan(a,lin,'o coeficiente de Poisson deve estar entre 0 e 0,5');
+    const arr=mp.get(p)||[];
+    if(arr.length&&zb<=arr[arr.length-1][0])throw new ErroPlan(a,lin,`a base (${zb}) deve ser mais profunda que a da camada anterior do perfil ${p} (${arr[arr.length-1][0]})`);
+    arr.push([zb,E,nu]);mp.set(p,arr)}
+  if(!mp.size)throw new Error(`Aba ${S.nome}: nenhuma camada preenchida.`);
+  const np=Math.max(...mp.keys()),perfis=[];
+  for(let p=1;p<=np;p++){if(!mp.has(p))throw new Error(`Aba ${S.nome}: o perfil ${p} não tem camadas (numere os perfis 1, 2, 3...).`);perfis.push(mp.get(p))}
+  // Sondagens SPT: cada linha vale para a camada entre a profundidade anterior (ou 0) e a sua
+  const Sd=corpo('sondagens',false),sond=new Map();
+  for(const{lin,c}of Sd.ls){const a=Sd.nome,C=COLS.sondagens;
+    const id=String(c[0]??'').trim();if(!id)throw new ErroPlan(a,lin,'falta a identificação da sondagem');
+    const z=numCel(c[1],a,lin,C[1]),N=numCel(c[2],a,lin,C[2]),so=soloSPT(c[3]);
+    if(!(z>0))throw new ErroPlan(a,lin,'a profundidade deve ser positiva');
+    if(N<0)throw new ErroPlan(a,lin,'o NSPT não pode ser negativo');
+    if(so<0)throw new ErroPlan(a,lin,`solo "${c[3]??''}" não reconhecido: use um dos 15 tipos listados na aba Instruções (por exemplo, Areia siltosa)`);
+    const k=semAcento(id);let s=sond.get(k);if(!s){s={id,cam:[]};sond.set(k,s)}
+    const zt=s.cam.length?s.cam[s.cam.length-1][1]:0;
+    if(z*100<=zt)throw new ErroPlan(a,lin,`a profundidade (${String(z).replace('.',',')} m) deve ser maior que a da linha anterior da sondagem ${id}`);
+    s.cam.push([zt,z*100,N,so])}
+  // Elementos
+  // as colunas são achadas pelo título; sem títulos reconhecíveis, vale a ordem da planilha completa
+  const El=corpo('elementos',true),els=[],porId=new Map(),M=mapaElementos(El.cab);
+  for(const k of ['id','x','y','L'])if(M[k]==null)throw new Error(`Aba ${El.nome}: falta a coluna "${ROT_EL[k]}" (a primeira linha deve ter os títulos do modelo).`);
+  if(M.s1==null&&M.dfuste==null)throw new Error(`Aba ${El.nome}: falta a coluna do fuste ("Diâmetro do fuste (cm)" ou "${ROT_EL.s1}").`);
+  for(const{lin,c}of El.ls){const a=El.nome,v=k=>M[k]==null?'':c[M[k]],C=k=>String(El.cab[M[k]]??'').trim()||ROT_EL[k];
+    const id=intCel(v('id'),a,lin,C('id'),undefined,0);
+    if(porId.has(id))throw new ErroPlan(a,lin,`o elemento ${id} já foi definido`);
+    const tipo=M.tipo==null?'C':String(v('tipo')??'').replace(/"/g,'').trim().toUpperCase();
+    if(tipo!=='C'&&tipo!=='P')throw new ErroPlan(a,lin,`tipo "${v('tipo')}" desconhecido: use C (circular) ou P (retangular)`);
+    const x=numCel(v('x'),a,lin,C('x')),y=numCel(v('y'),a,lin,C('y')),ang=numCel(v('ang'),a,lin,C('ang'),0);
+    let s1=numCel(v('s1'),a,lin,C('s1'),0),s2=numCel(v('s2'),a,lin,C('s2'),0);
+    if(String(v('dfuste')??'').trim()!=='')s1=numCel(v('dfuste'),a,lin,C('dfuste'))/2;
+    if(String(v('dbase')??'').trim()!=='')s2=numCel(v('dbase'),a,lin,C('dbase'))/2;
+    const L=numCel(v('L'),a,lin,C('L')),PB=numCel(v('PB'),a,lin,C('PB'),0),za=numCel(v('za'),a,lin,C('za'),0);
+    if(za<0)throw new ErroPlan(a,lin,'a cota de arrasamento não pode ser negativa');
+    if(za>0&&za>=L)throw new ErroPlan(a,lin,`a cota de arrasamento (${za} cm) deve ser menor que a profundidade da base (${L} cm)`);
+    const n1=intCel(v('n1'),a,lin,'N1',PADRAO.n1),n2=intCel(v('n2'),a,lin,'N2',PADRAO.n2),n1l=intCel(v('n1l'),a,lin,'N1L',PADRAO.n1l),n2l=intCel(v('n2l'),a,lin,'N2L',PADRAO.n2l),n3l=intCel(v('n3l'),a,lin,'N3L',PADRAO.n3l);
+    if(L<0)throw new ErroPlan(a,lin,'a profundidade da base não pode ser negativa');
+    const perfil=intCel(v('perfil'),a,lin,'Perfil',1),Ep=numCel(v('Ep'),a,lin,C('Ep'),0),Ar=numCel(v('A'),a,lin,C('A'),0);
+    if(perfil>perfis.length)throw new ErroPlan(a,lin,`o perfil ${perfil} não existe (a aba Solo tem ${perfis.length})`);
+    if(Ep<0||Ar<0)throw new ErroPlan(a,lin,'Ep e a área da seção não podem ser negativos');
+    const e=tipo==='C'?{tipo,id,x,y,rs:s1,rb:s2,L,za,PB,n1p:n1,n2p:n2,n1l,n3l,diags:[],lin,perfil,Ep,A:Ar}:{tipo,id,x,y,sl:s1,sb:s2,L,za,PB,n1p:n1,n2p:n2,n1l,n2l,n3l,ang,diags:[],lin,perfil,Ep,A:Ar};
+    if(PB!==0&&(tipo==='C'?s2<=0:(s1<=0||s2<=0)))throw new ErroPlan(a,lin,tipo==='C'?'com carga na base, o raio da base RB deve ser positivo':'com carga na base, os lados L e B devem ser positivos');
+    const sid=String(v('sond')??'').trim();
+    if(sid){const s=sond.get(semAcento(sid)),est=tipoEstaca(v('estaca')),Q=numCel(v('Q'),a,lin,C('Q'),0);
+      if(!s)throw new ErroPlan(a,lin,sond.size?`a sondagem "${sid}" não existe na aba ${Sd.nome}`:`a sondagem "${sid}" foi indicada, mas a planilha não tem a aba Sondagens preenchida`);
+      if(tipo!=='C')throw new ErroPlan(a,lin,'o cálculo pela sondagem vale só para estacas circulares (tipo C)');
+      if(!est)throw new ErroPlan(a,lin,`tipo de estaca "${v('estaca')??''}" não reconhecido: use ${ESTACAS.map(t=>t[1]).join(', ')}`);
+      if(!(Q>0))throw new ErroPlan(a,lin,'com sondagem, informe a carga no topo Q (kgf), maior que 0');
+      if(PB!==0)throw new ErroPlan(a,lin,'com sondagem, deixe a carga na base PB em branco: ela é calculada a partir de Q');
+      if(!(s1>0))throw new ErroPlan(a,lin,'com sondagem, o diâmetro (ou raio) do fuste deve ser positivo');
+      if(!(L>0))throw new ErroPlan(a,lin,'com sondagem, a profundidade da base deve ser positiva');
+      const zf=s.cam[s.cam.length-1][1];
+      if(L>zf)throw new ErroPlan(a,lin,`a sondagem ${s.id} vai até ${String(zf/100).replace('.',',')} m, acima da base do elemento (${String(L/100).replace('.',',')} m)`);
+      if(!(s2>0))e.rb=s1;
+      e.sond=s;e.estaca=est;e.Q=Q}
+    els.push(e);porId.set(id,e)}
+  if(!els.length)throw new Error(`Aba ${El.nome}: nenhum elemento preenchido.`);
+  // Atrito
+  const At=corpo('atrito',false);
+  for(const{lin,c}of At.ls){const a=At.nome,C=COLS.atrito;
+    const id=intCel(c[0],a,lin,C[0],undefined,0),e=porId.get(id);
+    if(!e)throw new ErroPlan(a,lin,`o elemento ${id} não existe na aba ${El.nome}`);
+    if(e.sond)throw new ErroPlan(a,lin,`o elemento ${id} usa a sondagem ${e.sond.id}: o atrito é calculado pelo método e não deve ser dado nesta aba`);
+    const d1=numCel(c[1],a,lin,C[1]),d2=numCel(c[2],a,lin,C[2]),f1=numCel(c[3],a,lin,C[3]),f2=numCel(c[4],a,lin,C[4]);
+    if(d1<0||d2<=d1)throw new ErroPlan(a,lin,`é preciso 0 ≤ D1 < D2 (D1 = ${d1}, D2 = ${d2})`);
+    if(d1<e.za)throw new ErroPlan(a,lin,`o diagrama começa em D1 = ${d1} cm, acima da cota de arrasamento do elemento ${id} (${e.za} cm)`);
+    e.diags.push([d1,d2,f1,f2])}
+  // Pontos
+  const Pt=corpo('pontos',false),pts=[],ids=new Set();
+  Pt.ls.forEach(({lin,c},i)=>{const a=Pt.nome,C=COLS.pontos;
+    const id=intCel(c[0],a,lin,C[0],i+1,0);
+    if(ids.has(id))throw new ErroPlan(a,lin,`o ponto ${id} já foi definido`);ids.add(id);
+    const s=intCel(c[4],a,lin,C[4],1);
+    if(s>perfis.length)throw new ErroPlan(a,lin,`o perfil ${s} não existe (a aba Solo tem ${perfis.length})`);
+    pts.push([numCel(c[1],a,lin,C[1]),numCel(c[2],a,lin,C[2]),numCel(c[3],a,lin,C[3]),s,id])});
+  return {obra,perfis,els,pts,sond};
+}
+// CSV com seções #OBRA, #SOLO...
+function lerCSVSecoes(txt){
+  txt=txt.replace(/^﻿/,'');
+  const sep=(txt.split('\n').slice(0,30).join('\n').includes(';'))?';':(txt.includes('\t')?'\t':',');
+  const abas={};let atual=null;
+  txt.replace(/\r/g,'').split('\n').forEach((linha,i)=>{
+    const c=[];let cur='',q=false;
+    for(let k=0;k<linha.length;k++){const ch=linha[k];
+      if(q){if(ch==='"'){if(linha[k+1]==='"'){cur+='"';k++}else q=false}else cur+=ch}
+      else if(ch==='"')q=true;else if(ch===sep){c.push(cur);cur=''}else cur+=ch}
+    c.push(cur);
+    const p=c[0].trim();
+    if(p.startsWith('#')){const ch=chaveAba(p);atual=ch;if(ch){const n=p.slice(1).trim().toLowerCase();abas[ch]={nome:n.charAt(0).toUpperCase()+n.slice(1),linhas:[]}}return}
+    if(atual)abas[atual].linhas.push({lin:i+1,c});
+  });
+  if(!Object.keys(abas).length)throw new Error('O .csv não tem as seções #SOLO, #ELEMENTOS e #PONTOS. Use o modelo .csv da página.');
+  return abas;
+}
+function textoCSV(buf){
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch{return new TextDecoder('windows-1252').decode(buf)}
+}
+// ----- .xlsx sem bibliotecas externas: ZIP (gravação sem compressão; leitura com DecompressionStream)
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zipStore(arqs){
+  const enc=new TextEncoder(),partes=[],central=[];let off=0;
+  for(const[nome,txt]of arqs){const nm=enc.encode(nome),d=enc.encode(txt),crc=crc32(d);
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);h.setUint32(14,crc,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);
+    partes.push(new Uint8Array(h.buffer),nm,d);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(14,0x21,true);c.setUint32(16,crc,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+    central.push(new Uint8Array(c.buffer),nm);off+=30+nm.length+d.length}
+  const tc=central.reduce((s,x)=>s+x.length,0),e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,arqs.length,true);e.setUint16(10,arqs.length,true);e.setUint32(12,tc,true);e.setUint32(16,off,true);
+  return new Blob([...partes,...central,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function unzip(buf){
+  const u=new Uint8Array(buf),dv=new DataView(buf),dec=new TextDecoder(),arqs={};let e=-1;
+  for(let i=u.length-22;i>=Math.max(0,u.length-65557);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0)throw new Error('o arquivo não é um .xlsx válido');
+  let p=dv.getUint32(e+16,true);const n=dv.getUint16(e+10,true);
+  for(let k=0;k<n;k++){const met=dv.getUint16(p+10,true),tc=dv.getUint32(p+20,true),ln=dv.getUint16(p+28,true),lx=dv.getUint16(p+30,true),lc=dv.getUint16(p+32,true),ol=dv.getUint32(p+42,true);
+    const ini=ol+30+dv.getUint16(ol+26,true)+dv.getUint16(ol+28,true);
+    arqs[dec.decode(u.subarray(p+46,p+46+ln))]={met,d:u.subarray(ini,ini+tc)};p+=46+ln+lx+lc}
+  return async nome=>{const a=arqs[nome];if(!a)return null;if(a.met===0)return dec.decode(a.d);
+    if(a.met!==8)throw new Error('compressão do .xlsx não suportada');
+    return new Response(new Blob([a.d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()};
+}
+const xe=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'');
+const colL=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=(i-m-1)/26}return s};
+function gerarXLSX(folhas){ // [[nome, aoa, larguras, listas?]], listas = [[coluna, [opções]]] viram listas suspensas
+  const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main',CAB='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const arqs=[['[Content_Types].xml',CAB+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+folhas.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')+'</Types>'],
+    ['_rels/.rels',CAB+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml',CAB+`<workbook xmlns="${NS}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>`+folhas.map(([n],i)=>`<sheet name="${xe(n)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')+'</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels',CAB+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+folhas.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')+`<Relationship Id="rId${folhas.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml',CAB+`<styleSheet xmlns="${NS}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`]];
+  folhas.forEach(([,aoa,larg,listas],i)=>{
+    const val=listas&&listas.length?`<dataValidations count="${listas.length}">`+listas.map(([j,op])=>`<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" errorTitle="Valor não aceito" error="Escolha um item da lista." sqref="${colL(j)}2:${colL(j)}10000"><formula1>${xe('"'+op.join(',')+'"')}</formula1></dataValidation>`).join('')+'</dataValidations>':'';
+    const vis='<sheetViews><sheetView workbookViewId="0"'+(i===0?' tabSelected="1"':'')+'>'+(i>0?'<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>':'')+'</sheetView></sheetViews>';
+    const cols='<cols>'+larg.map((w,j)=>`<col min="${j+1}" max="${j+1}" width="${w}" customWidth="1"/>`).join('')+'</cols>';
+    const rows=aoa.map((r,k)=>`<row r="${k+1}">`+r.map((v,j)=>{if(v===''||v==null)return '';const ref=colL(j)+(k+1),st=k===0?' s="1"':'';
+      return typeof v==='number'?`<c r="${ref}"${st}><v>${v}</v></c>`:`<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${xe(v)}</t></is></c>`}).join('')+'</row>').join('');
+    arqs.push([`xl/worksheets/sheet${i+1}.xml`,CAB+`<worksheet xmlns="${NS}">${vis}${cols}<sheetData>${rows}</sheetData>${val}</worksheet>`])});
+  return zipStore(arqs);
+}
+async function lerXLSX(buf){
+  const ler=unzip(buf),P=s=>new DOMParser().parseFromString(s,'application/xml'),tag=(el,t)=>[...el.getElementsByTagName(t)];
+  const wbx=await ler('xl/workbook.xml');if(!wbx)throw new Error('o arquivo não é uma planilha .xlsx');
+  const alvo={},rx=await ler('xl/_rels/workbook.xml.rels');
+  if(rx)for(const r of tag(P(rx),'Relationship'))alvo[r.getAttribute('Id')]=r.getAttribute('Target');
+  const ss=[],sx=await ler('xl/sharedStrings.xml');
+  if(sx)for(const si of tag(P(sx),'si'))ss.push(tag(si,'t').filter(t=>t.parentNode.nodeName!=='rPh').map(t=>t.textContent).join(''));
+  const abas={};
+  for(const sh of tag(P(wbx),'sheet')){const nome=sh.getAttribute('name'),ch=chaveAba(nome);if(!ch||abas[ch])continue;
+    let t=alvo[sh.getAttribute('r:id')];if(!t)continue;t=t.startsWith('/')?t.slice(1):'xl/'+t.replace(/^\.\//,'');
+    const x=await ler(t);if(!x)continue;const linhas=[];
+    for(const row of tag(P(x),'row')){const c=[];
+      for(const ce of tag(row,'c')){const ref=ce.getAttribute('r');let col=c.length;
+        if(ref){col=0;for(const l of ref.match(/^[A-Z]+/)[0])col=col*26+l.charCodeAt(0)-64;col--}
+        const tp=ce.getAttribute('t'),v=tag(ce,'v')[0]?.textContent;let val;
+        if(tp==='s')val=ss[+v]??'';else if(tp==='inlineStr')val=tag(ce,'t').map(z=>z.textContent).join('');
+        else if(tp==='str'||tp==='e'||tp==='b')val=v??'';else val=v==null||v===''?'':Number(v);
+        while(c.length<col)c.push('');c[col]=val}
+      linhas.push({lin:+row.getAttribute('r')||linhas.length+1,c})}
+    abas[ch]={nome,linhas}}
+  return abas;
+}
+async function lerPlanilha(f){
+  const ext=f.name.split('.').pop().toLowerCase(),buf=await f.arrayBuffer();
+  if(ext==='csv'||ext==='txt')return interpretar(lerCSVSecoes(textoCSV(buf)));
+  if(ext==='xlsx'||ext==='xlsm')return interpretar(await lerXLSX(buf));
+  throw new Error(`formato .${ext} não suportado: salve a planilha como .xlsx (pasta de trabalho do Excel) ou .csv`);
+}
+// ================================================================= capacidade de carga pelo SPT
+// Solos: nome, K (MPa) e α (%) de Aoki-Velloso; C (kPa) de Décourt-Quaresma; grupo para α e β de Décourt (0 argila, 1 intermediário, 2 areia)
+const SOLOS_SPT=[['Areia',1.00,1.4,400,2],['Areia siltosa',.80,2.0,400,2],['Areia silto-argilosa',.70,2.4,400,2],['Areia argilosa',.60,3.0,400,2],['Areia argilo-siltosa',.50,2.8,400,2],
+  ['Silte',.40,3.0,200,1],['Silte arenoso',.55,2.2,250,1],['Silte areno-argiloso',.45,2.8,250,1],['Silte argiloso',.23,3.4,200,1],['Silte argilo-arenoso',.25,3.0,200,1],
+  ['Argila',.20,6.0,120,0],['Argila arenosa',.35,2.4,120,0],['Argila areno-siltosa',.30,2.8,120,0],['Argila siltosa',.22,4.0,120,0],['Argila silto-arenosa',.33,3.0,120,0]];
+// Estacas: chave, nome, F1 e F2 de Aoki-Velloso (null: pré-moldada, F1 = 1 + D/0,80 com D em m, F2 = 2·F1), α (ponta) e β (atrito) de Décourt (1996) por grupo de solo
+const ESTACAS=[['franki','Franki',2.5,5,[1,1,1],[1,1,1]],['metalica','Metálica',1.75,3.5,[1,1,1],[1,1,1]],['premoldada','Pré-moldada',null,null,[1,1,1],[1,1,1]],
+  ['escavada','Escavada',3,6,[.85,.6,.5],[.8,.65,.5]],['bentonita','Escavada com bentonita',3,6,[.85,.6,.5],[.9,.75,.6]],
+  ['helice','Hélice contínua',2,4,[.3,.3,.3],[1,1,1]],['raiz','Raiz',2,4,[.85,.6,.5],[1.5,1.5,1.5]]];
+const METODOS={av:'Aoki-Velloso (1975)',dq:'Décourt-Quaresma (1978, 1996)'};
+const MPA=10.19716,KPA=.01019716; // para kgf/cm²
+const normTxt=v=>semAcento(v??'').replace(/[-_/]/g,' ').replace(/\s+/g,' ').trim();
+const soloSPT=v=>{const s=normTxt(v);return SOLOS_SPT.findIndex(t=>normTxt(t[0])===s)};
+const tipoEstaca=v=>{const s=normTxt(v).replace(/ /g,'');if(!s)return null;
+  const k=s.includes('benton')?'bentonita':s.startsWith('frank')?'franki':s.startsWith('metal')?'metalica':s.startsWith('pre')?'premoldada':s.startsWith('escav')?'escavada':s.startsWith('helic')||s==='hc'?'helice':s.startsWith('raiz')?'raiz':'';
+  return ESTACAS.find(t=>t[0]===k)||null};
+// Resistências e transferência de carga de uma estaca com sondagem (unidades: cm, kgf)
+function capacidade(e,met){
+  const s=e.sond.cam,est=e.estaca,U=2*Math.PI*e.rs,Ap=Math.PI*e.rb*e.rb,D=2*e.rs/100;
+  const F1=est[2]??1+D/.8,F2=est[3]??2*F1,za=e.za||0,cam=[];let Rl=0;
+  // atrito só entre a cota de arrasamento (topo da estaca) e a base
+  for(const[z0,z2,N,so]of s){if(z0>=e.L)break;if(z2<=za)continue;const z1=Math.max(z0,za),zb=Math.min(z2,e.L),t=SOLOS_SPT[so];
+    const rl=met==='dq'?est[5][t[4]]*10*(Math.min(50,Math.max(3,N))/3+1)*KPA:t[2]/100*t[1]*MPA*N/F2;
+    const c={z1,z2:zb,N,so,rl,f:rl*U,usado:0};cam.push(c);Rl+=c.f*(zb-z1)}
+  // ponta: camada que contém a base (z1 < L ≤ z2); Décourt usa a média do NSPT nessa camada, na de cima e na de baixo
+  const ip=s.findIndex(c=>c[0]<e.L&&e.L<=c[1]),tp=SOLOS_SPT[s[ip][3]];let Np,rp;
+  if(met==='dq'){const v=[s[ip-1],s[ip],s[ip+1]].filter(Boolean).map(c=>c[2]);Np=v.reduce((a,b)=>a+b,0)/v.length;rp=est[4][tp[4]]*tp[3]*Np*KPA}
+  else{Np=s[ip][2];rp=tp[1]*MPA*Np/F1}
+  const Rp=rp*Ap;
+  // transferência: a carga Q desce pelo fuste e cada camada absorve até a sua resistência lateral.
+  // Onde o esforço normal zera, o atrito termina (nunca há atrito com esforço normal negativo) e a base fica sem carga.
+  let N=e.Q,zZero=null;const diags=[];
+  for(const c of cam){if(N<=0)break;const h=c.z2-c.z1;if(!(c.f>0)||!(h>0))continue;
+    const hu=Math.min(h,N/c.f);diags.push([c.z1,c.z1+hu,c.f,c.f,Math.max(1,Math.ceil(hu/50))]);c.usado=hu;
+    N=hu<h?0:N-c.f*h;if(N<=1e-9*e.Q){N=0;zZero=c.z1+hu}}
+  return{met,F1,F2,U,Ap,cam,Rl,Np,rp,Rp,Rult:Rl+Rp,PB:N,zZero,diags,ip};
+}
+// dados -> tabelas (para modelo e exportação), no arranjo pedido
+function leiaute(d){const n=d.els.filter(e=>e.sond).length,ns=d.sond?d.sond.size:0;return n&&n===d.els.length?'spt':!n&&!ns?'manual':'completo'}
+function paraTabelas(d,lay){
+  const o=d.obra||{cliente:'',obra:'',titulo:'',data:''},t={};
+  t.obra=[COLS.obra,['Cliente',o.cliente],['Obra',o.obra],['Título',o.titulo],['Data',o.data]];
+  t.solo=[COLS.solo];d.perfis.forEach((p,i)=>p.forEach((c,j)=>t.solo.push([i+1,j+1,c[0],c[1],c[2]])));
+  t.sondagens=[COLS.sondagens];
+  for(const s of d.sond?d.sond.values():[])for(const c of s.cam)t.sondagens.push([s.id,+(c[1]/100).toPrecision(12),c[2],SOLOS_SPT[c[3]][0]]);
+  t.elementos=[LEIAUTES[lay].colsEl];t.atrito=[COLS.atrito];
+  for(const e of d.els){
+    if(lay==='spt'){t.elementos.push([e.id,e.x,e.y,2*e.rs,e.rb!==e.rs?2*e.rb:'',e.L,e.za||'',e.sond.id,e.estaca[1],e.Q,e.perfil||1,e.Ep||'',e.A||'',e.n1p,e.n2p,e.n1l,e.n3l]);continue}
+    const C=e.tipo==='C',v={id:e.id,tipo:e.tipo,x:e.x,y:e.y,s1:C?e.rs:e.sl,s2:C?e.rb:e.sb,ang:C?'':e.ang,L:e.L,za:e.za||'',PB:e.sond?'':e.PB,
+      n1:e.n1p,n2:e.n2p,n1l:e.n1l,n2l:C?'':e.n2l,n3l:e.n3l,perfil:e.perfil||1,Ep:e.Ep||'',A:e.A||'',sond:e.sond?e.sond.id:'',estaca:e.sond?e.estaca[1]:'',Q:e.sond?e.Q:''};
+    t.elementos.push(LEIAUTES[lay].chaves.map(k=>v[k]));
+    if(!e.sond)for(const g of e.diags)t.atrito.push([e.id,...g.slice(0,4)])}
+  t.pontos=[COLS.pontos,...d.pts.map(p=>[p[4],p[0],p[1],p[2],p[3]])];
+  return t;
+}
+const PERFIS_EX=[[[500,40,.3],[1200,120,.3],[2500,400,.3]]];
+const MODELO_MANUAL={obra:{cliente:'',obra:'Exemplo de preenchimento',titulo:'Duas estacas e uma sapata',data:''},perfis:PERFIS_EX,
+  els:[{tipo:'C',id:1,x:0,y:0,rs:25,rb:25,L:1000,PB:0,n1p:10,n2p:10,n1l:6,n3l:8,diags:[[0,500,20,30],[500,1000,30,60]]},
+       {tipo:'C',id:2,x:300,y:0,rs:25,rb:40,L:1000,za:100,PB:20000,n1p:10,n2p:10,n1l:6,n3l:8,diags:[[100,1000,25,25]]},
+       {tipo:'P',id:3,x:600,y:-100,sl:200,sb:200,ang:0,L:0,PB:40000,n1p:10,n2p:10,n1l:6,n2l:6,n3l:8,diags:[]}],
+  pts:[[0,0,1001,1,1],[300,0,1001,1,2],[150,0,1001,1,3],[700,0,100,1,4]]};
+const MODELO_SPT=(()=>{
+  const sp=(id,tr)=>{const cam=[];let z=0;for(const[so,Ns]of tr)for(const N of Ns){cam.push([z,z+100,N,so]);z+=100}return{id,cam}};
+  const S1=sp('SP-01',[[13,[3,4,5]],[8,[6,8,9,10]],[1,[12,14,16,18,20,22,25,28]]]);
+  const S2=sp('SP-02',[[11,[3,4,6]],[6,[8,10,11]],[3,[13,15,18,20,23,26,29]],[0,[32]]]);
+  const E=(id,x,y,rs,rb,L,s,t,Q,za=0)=>({tipo:'C',id,x,y,rs,rb,L,za,PB:0,n1p:10,n2p:10,n1l:6,n3l:8,diags:[],perfil:1,sond:s,estaca:ESTACAS.find(e=>e[0]===t),Q});
+  return{obra:{cliente:'',obra:'Exemplo de preenchimento',titulo:'Estacas calculadas por sondagens SPT',data:''},perfis:PERFIS_EX,
+    sond:new Map([S1,S2].map(s=>[semAcento(s.id),s])),
+    els:[E(1,0,0,25,25,1000,S1,'helice',60000),E(2,300,0,25,25,1000,S1,'helice',30000),E(3,0,300,30,30,1200,S2,'escavada',50000,150),E(4,300,300,25,40,800,S2,'franki',70000,150)],
+    pts:[[150,0,1001,1,1],[150,300,1001,1,2],[150,150,1300,1,3]]};
+})();
+// planilha mista, usada nos testes da exportação completa
+const MODELO={...MODELO_MANUAL,obra:{...MODELO_MANUAL.obra,titulo:'Estacas, sapata e sondagem SPT'},sond:MODELO_SPT.sond,
+  els:[...MODELO_MANUAL.els,...MODELO_SPT.els.slice(0,2).map((e,i)=>({...e,id:4+i,y:300}))]};
+function arquivoXLSX(d,lay=leiaute(d)){
+  const t=paraTabelas(d,lay);
+  const lista=h=>{const n=normTxt(h);return n==='solo'?SOLOS_SPT.map(s=>s[0]):/^tipo d[ae] estaca/.test(n)?ESTACAS.map(s=>s[1]):n.startsWith('tipo')?['C','P']:null};
+  return gerarXLSX([['Instruções',instrucoes(lay).map(s=>[s]),[130]],...LEIAUTES[lay].abas.map(ch=>{const cab=t[ch][0];
+    return[nomeAba(ch,lay),t[ch],cab.map(h=>Math.max(9,String(h).length+2,lista(h)&&lista(h).length>2?24:0)),cab.map((h,j)=>[j,lista(h)]).filter(x=>x[1])]})]);
+}
+function baixarXLSX(d,nome,lay){baixarBlob(nome,arquivoXLSX(d,lay))}
+function baixarCSVPlan(d,nome,lay=leiaute(d)){
+  const t=paraTabelas(d,lay),cel=v=>{if(typeof v==='number')return String(v).replace('.',',');const s=String(v??'');return /[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+  const l=['#INSTRUÇÕES (linhas ignoradas na leitura)',...instrucoes(lay).map(s=>cel(s))];
+  for(const ch of LEIAUTES[lay].abas){l.push('','#'+nomeAba(ch,lay).toUpperCase());for(const r of t[ch])l.push(r.map(cel).join(';'))}
+  baixar(nome,'﻿'+l.join('\r\n')+'\r\n','text/csv');
+}
+
+// ================================================================= discretização
+function discretizar(e){
+  const B=[],F=[],TAU=2*Math.PI;
+  const atrito=(pts)=>{for(const[d1,d2,f1,f2,nd]of e.diags){
+    if(!(d2>d1))continue;const n3=nd||e.n3l,h=(d2-d1)/n3;
+    for(let k=0;k<n3;k++){const za=d1+k*h,zb=d1+(k+1)*h,fa=f1+(f2-f1)*(za-d1)/(d2-d1),fb=f1+(f2-f1)*(zb-d1)/(d2-d1),Fk=(fa+fb)/2*h,zc=(za+zb)/2;
+      for(const[px,py,w]of pts)F.push(px,py,zc,Fk*w)}}};
+  if(e.tipo==='C'){
+    const R=e.rb,n1=e.n1p,n2=e.n2p;
+    if(e.PB!==0){const q=e.PB/(Math.PI*R*R);
+      for(let j=0;j<n2;j++){const r1=R*j/n2,r2=R*(j+1)/n2,A=Math.PI*(r2*r2-r1*r1)/n1,rc=(r1+r2)/2;
+        for(let i=0;i<n1;i++){const th=TAU*(i+.5)/n1;B.push(e.x+rc*Math.cos(th),e.y+rc*Math.sin(th),e.L,q*A)}}}
+    const pts=[];for(let i=0;i<e.n1l;i++){const th=TAU*(i+.5)/e.n1l;pts.push([e.x+e.rs*Math.cos(th),e.y+e.rs*Math.sin(th),1/e.n1l])}
+    atrito(pts);
+  }else{
+    const a=e.ang*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a),vx=-uy,vy=ux,SL=e.sl,SB=e.sb,n1=e.n1p,n2=e.n2p;
+    if(e.PB!==0){const P=e.PB/(n1*n2);
+      for(let i=0;i<n1;i++)for(let j=0;j<n2;j++){const s=SL*(i+.5)/n1,t=SB*(j+.5)/n2;B.push(e.x+s*ux+t*vx,e.y+s*uy+t*vy,e.L,P)}}
+    const per=2*(SL+SB),pts=[];
+    if(per>0)for(const[n,L0,p0,d]of[[e.n1l,SL,[0,0],[ux,uy]],[e.n2l,SB,[SL*ux,SL*uy],[vx,vy]],[e.n1l,SL,[SL*ux+SB*vx,SL*uy+SB*vy],[-ux,-uy]],[e.n2l,SB,[SB*vx,SB*vy],[-vx,-vy]]])
+      for(let i=0;i<n;i++){const s=L0*(i+.5)/n;pts.push([e.x+p0[0]+s*d[0],e.y+p0[1]+s*d[1],(L0/n)/per])}
+    atrito(pts);
+  }
+  return [B,F];
+}
+
+// ================================================================= Mindlin + Steinbrenner
+// Núcleo autossuficiente: roda na página e nos workers (o texto da função é copiado).
+function nucleo(){
+  // Mindlin: w = P(1+ν)/(8πE(1−ν))·[k·A + (8(1−ν)²−k)·B + C], com k = 3−4ν e A, B, C só geométricos.
+  // t4s=true usa o 4º termo como no SOILDEF: k·[(z+c)² − 2cz]/R2³ (correto: [k(z+c)² − 2cz]/R2³).
+  // neg=true despreza, por carga e por camada, a contribuição negativa (como no SOILDEF).
+  return function recalque(L,xp,yp,zp,perfil,t4s,neg){
+    const cam=[];let zt=0;
+    for(const[zb,E,nu]of perfil){if(zb>zp){const k=3-4*nu;cam.push([Math.max(zt,zp),zb,k,8*(1-nu)*(1-nu)-k,(1+nu)/(8*Math.PI*E*(1-nu))])}zt=zb}
+    const nc=cam.length;if(!nc)return 0;
+    const nz=nc+1,Z=new Float64Array(nz),A=new Float64Array(nz),Bq=new Float64Array(nz),Cq=new Float64Array(nz);
+    Z[0]=cam[0][0];for(let j=0;j<nc;j++)Z[j+1]=cam[j][1];
+    let w=0;const n=L.length;
+    for(let i=0;i<n;i+=4){
+      const dx=L[i]-xp,dy=L[i+1]-yp,r2=dx*dx+dy*dy,c=L[i+2],P=L[i+3];
+      for(let j=0;j<nz;j++){const z=Z[j],zm=z-c,zq=z+c,i1=1/Math.sqrt(r2+zm*zm),i2=1/Math.sqrt(r2+zq*zq),i23=i2*i2*i2,zq2=zq*zq;
+        if(t4s){A[j]=i1+(zq2-2*c*z)*i23;Cq[j]=zm*zm*i1*i1*i1+6*c*z*zq2*i23*i2*i2}
+        else{A[j]=i1+zq2*i23;Cq[j]=zm*zm*i1*i1*i1+6*c*z*zq2*i23*i2*i2-2*c*z*i23}
+        Bq[j]=i2}
+      for(let j=0;j<nc;j++){const q=cam[j];let d=P*q[4]*(q[2]*(A[j]-A[j+1])+q[3]*(Bq[j]-Bq[j+1])+Cq[j]-Cq[j+1]);
+        if(neg&&d<0)d=0;w+=d}
+    }
+    return w;
+  };
+}
+const recalque=nucleo();
+const FONTE_WORKER=`const recalque=(${nucleo.toString()})();
+onmessage=e=>{const{B,F,pts,perfis,t4s,neg}=e.data,out=[];let t=Date.now();
+for(let i=0;i<pts.length;i++){const p=pts[i],pf=perfis[p[3]-1];out.push([recalque(B,p[0],p[1],p[2],pf,t4s,neg),recalque(F,p[0],p[1],p[2],pf,t4s,neg)]);
+if(Date.now()-t>100){t=Date.now();postMessage({n:i+1})}}
+postMessage({fim:out})}`;
+async function calcularTodos(d,op,prog){
+  const n=d.pts.length,nw=Math.max(1,Math.min(navigator.hardwareConcurrency||2,8,Math.ceil(n/4)));
+  let url,wks=[];
+  try{
+    url=URL.createObjectURL(new Blob([FONTE_WORKER],{type:'text/javascript'}));
+    const tam=Math.ceil(n/nw),feito=new Array(nw).fill(0),ps=[];
+    for(let w=0;w<nw;w++){const ini=w*tam,fim=Math.min(n,ini+tam);if(ini>=fim)break;
+      ps.push(new Promise((ok,err)=>{const wk=new Worker(url);wks.push(wk);
+        wk.onmessage=e=>{if(e.data.fim){feito[w]=fim-ini;prog(feito.reduce((a,b)=>a+b,0),n);ok([ini,e.data.fim])}else{feito[w]=e.data.n;prog(feito.reduce((a,b)=>a+b,0),n)}};
+        wk.onerror=ev=>{ev.preventDefault?.();err(new Error('worker'))};
+        wk.postMessage({B:d.B,F:d.F,pts:d.pts.slice(ini,fim),perfis:d.perfis,t4s:op.t4s,neg:op.neg})}))}
+    const partes=await Promise.all(ps),out=new Array(n);
+    for(const[ini,arr]of partes)arr.forEach((v,k)=>{out[ini+k]=v});
+    return {out,nw:ps.length};
+  }catch(e){
+    // sem workers (navegador antigo ou bloqueado): calcula na própria página
+    const out=[];let tp=performance.now();
+    for(let i=0;i<n;i++){const p=d.pts[i],pf=d.perfis[p[3]-1];out.push([recalque(d.B,p[0],p[1],p[2],pf,op.t4s,op.neg),recalque(d.F,p[0],p[1],p[2],pf,op.t4s,op.neg)]);
+      if(performance.now()-tp>60){tp=performance.now();prog(i+1,n);await new Promise(r=>setTimeout(r,0))}}
+    return {out,nw:0};
+  }finally{wks.forEach(w=>w.terminate());if(url)URL.revokeObjectURL(url)}
+}
+
+// ================================================================= estado e interface
+const $=id=>document.getElementById(id);
+const NOMES=['OBRA','SOLO','CARGA','PONTOS'],TX={},NM={};
+let fonte=null,plan=null,dados=null,res=null,resTopo=null,cmpRes=null;
+$('files').innerHTML=NOMES.map(n=>`<div class="file"><label class="btn sm">${n}<input type="file" id="f${n}" accept=".dat,.DAT,.txt"></label><span id="s${n}">${n==='OBRA'?'opcional':'não carregado'}</span></div>`).join('');
+const lerArq=f=>new Promise((ok,err)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>err(r.error);r.readAsText(f,'ISO-8859-1')});
+const usarDAT=()=>{if(fonte!=='dat'){fonte='dat';plan=null;$('sPlan').textContent='Nenhuma planilha carregada.';$('sPlan').className='st'}};
+for(const n of NOMES)$('f'+n).addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;usarDAT();TX[n]=await lerArq(f);NM[n]=f.name;atualizar()});
+$('fMulti').addEventListener('change',async e=>{
+  const fs=[...e.target.files],avisos=[];e.target.value='';usarDAT();
+  for(const f of fs){const u=f.name.toUpperCase(),n=NOMES.find(n=>u.startsWith(n))||NOMES.find(n=>u.includes(n));
+    if(n){TX[n]=await lerArq(f);NM[n]=f.name}else if(u.includes('RESULT')){cmpRes=lerResults(await lerArq(f));}else avisos.push(f.name)}
+  atualizar();
+  if(avisos.length)$('msgLer').textContent+=`\nNão reconhecidos (use os botões individuais): ${avisos.join(', ')}`;
+});
+$('bExemplo').addEventListener('click',()=>{
+  const ex=JSON.parse($('exemplo').textContent);usarDAT();
+  for(const n of NOMES){TX[n]=ex[n];NM[n]=n+'.DAT (exemplo)'}
+  cmpRes=lerResults(ex.RESULTS);atualizar();
+});
+$('fPlan').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  fonte='plan';cmpRes=null;for(const n of NOMES){delete TX[n];$('s'+n).textContent=n==='OBRA'?'opcional':'não carregado';$('s'+n).className=''}
+  $('sPlan').textContent=`Lendo ${f.name}…`;$('sPlan').className='st';
+  try{plan=await lerPlanilha(f);plan.nome=f.name;$('sPlan').textContent=f.name;$('sPlan').className='st ok'}
+  catch(err){plan={erro:`${f.name}: ${err.message}`};$('sPlan').textContent=f.name+' (com erro)'}
+  atualizar();
+});
+const avisoErro=err=>{$('msgLer').className='msg err';$('msgLer').textContent=err.message||String(err)};
+$('bModSptX').addEventListener('click',()=>baixarXLSX(MODELO_SPT,'SOILDEF_modelo_sondagens.xlsx','spt'));
+$('bModSptC').addEventListener('click',()=>baixarCSVPlan(MODELO_SPT,'SOILDEF_modelo_sondagens.csv','spt'));
+$('bModManX').addEventListener('click',()=>baixarXLSX(MODELO_MANUAL,'SOILDEF_modelo_cargas.xlsx','manual'));
+$('bModManC').addEventListener('click',()=>baixarCSVPlan(MODELO_MANUAL,'SOILDEF_modelo_cargas.csv','manual'));
+$('bExpXlsx').addEventListener('click',()=>dados&&baixarXLSX(dados,'SOILDEF_dados.xlsx'));
+$('bExpCsv').addEventListener('click',()=>dados&&baixarCSVPlan(dados,'SOILDEF_dados.csv'));
+$('fCmp').addEventListener('change',async e=>{if(e.target.files[0]){cmpRes=lerResults(await lerArq(e.target.files[0]));e.target.value='';if(res)mostrarTabela()}});
+
+function obterEntrada(){
+  if(fonte==='plan'){if(!plan)return null;if(plan.erro)throw new Error(plan.erro);return plan}
+  const falta=['SOLO','CARGA','PONTOS'].filter(n=>TX[n]==null);
+  if(falta.length){if(fonte)$('msgLer').textContent=`Faltam: ${falta.map(n=>n+'.DAT').join(', ')}`;return null}
+  const perfis=lerSolo(TX.SOLO,NM.SOLO),els=lerCarga(TX.CARGA,NM.CARGA),pts=lerPontos(TX.PONTOS,NM.PONTOS);
+  pts.forEach(([,,,s],i)=>{if(s<1||s>perfis.length)throw new Error(`${NM.PONTOS}: o ponto ${i+1} usa o perfil ${s}, mas o SOLO.DAT tem ${perfis.length} perfil(is)`)});
+  return {obra:TX.OBRA!=null?lerObra(TX.OBRA):null,perfis,els,pts};
+}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function atualizar(){
+  res=null;resTopo=null;$('sRes').hidden=true;$('sTopo').hidden=true;$('msgCalc').textContent='';$('legend').hidden=true;
+  for(const n of NOMES){const s=$('s'+n);if(TX[n]!=null){s.textContent=NM[n];s.className='ok'}}
+  const m=$('msgLer');m.className='msg';m.textContent='';dados=null;$('pObra').hidden=true;$('rowExp').hidden=true;
+  try{
+    const ent=obterEntrada();
+    if(ent){
+      if(ent.obra){const o=ent.obra,v=[['Cliente',o.cliente],['Obra',o.obra],['Título',o.titulo],['Data',o.data]];
+        $('obra').innerHTML=v.map(([a,b])=>`<dt>${a}</dt><dd>${b?esc(b):'—'}</dd>`).join('');$('pObra').hidden=false}
+      const met=$('capMet').value;
+      for(const e of ent.els)if(e.sond){const c=capacidade(e,met);e.cap=c;e.PB=c.PB;e.diags=c.diags}
+      const B=[],F=[];
+      for(const e of ent.els){const[b,f]=discretizar(e);for(const v of b)B.push(v);for(const v of f)F.push(v)}
+      dados={...ent,B:Float64Array.from(B),F:Float64Array.from(F),nB:B.length/4,nF:F.length/4};
+      const nP=ent.els.filter(e=>e.tipo==='P').length;
+      m.textContent=`Dados lidos sem erros.${nP?`\nAtenção: ${nP} elemento(s) retangular(es) "P"; esse tipo não foi validado contra o original.`:''}`;
+      $('rowExp').hidden=false;
+    }
+  }catch(err){m.className='msg err';m.textContent=err.message;dados=null}
+  $('bCalc').disabled=!dados;kpis();desenhar();preparaIso();mostrarCap();
+}
+// ----- tabela de capacidade de carga (elementos com sondagem)
+function mostrarCap(){
+  const el=dados?dados.els.filter(e=>e.cap):[];$('sCap').hidden=!el.length;if(!el.length)return;
+  const k=v=>fmtI(Math.round(v)),FSmin=2;let nBaixo=0,nRup=0;
+  $('tbCap').innerHTML=el.map(e=>{const c=e.cap,FS=c.Rult/e.Q;if(FS<FSmin)nBaixo++;if(FS<1)nRup++;
+    return `<tr><td>${e.id}</td><td>${esc(e.sond.id)}</td><td>${e.estaca[1]}</td><td>${fmt(2*e.rs,0)}</td><td>${fmt(e.za||0,0)}</td><td>${fmt(e.L,0)}</td><td>${k(c.Rl)}</td><td>${k(c.Rp)}</td><td>${k(c.Rult)}</td><td>${k(e.Q)}</td><td${FS<FSmin?' style="color:var(--err);font-weight:600"':''}>${fmt(FS,2)}</td><td>${c.zZero==null?'base':fmt(c.zZero,0)}</td><td>${k(c.PB)}</td></tr>`}).join('');
+  const nz=el.filter(e=>e.cap.zZero!=null).length;
+  $('capRes').innerHTML=`Método de ${METODOS[el[0].cap.met]}. R última = R lateral + R ponta; FS = R última / Q. `+
+    `A carga Q desce pelo fuste e cada camada absorve até a sua resistência lateral; "Atrito até" é a profundidade em que o esforço normal zera (nesses ${nz} elemento(s) a carga na base é zero). `+
+    (nBaixo?`<b style="color:var(--err)">${nBaixo} elemento(s) com FS < ${FSmin}${nRup?`, dos quais ${nRup} com carga maior que a capacidade (FS < 1)`:''}.</b>`:`Todos os elementos têm FS ≥ ${FSmin}.`);
+}
+$('capMet').addEventListener('change',()=>{if(dados)atualizar()});
+$('bCapCsv').addEventListener('click',()=>{if(!dados)return;const el=dados.els.filter(e=>e.cap);if(!el.length)return;
+  const c=v=>String(+(+v).toPrecision(10)).replace('.',',');
+  const l=[`Capacidade de carga;${METODOS[el[0].cap.met]}`,'Elemento;Sondagem;Estaca;D (cm);Topo (cm);Base (cm);F1;F2;Np ponta;rp (kgf/cm²);R lateral (kgf);R ponta (kgf);R última (kgf);Carga Q (kgf);FS;Atrito até (cm);Carga na base (kgf)'];
+  for(const e of el){const p=e.cap;l.push([e.id,e.sond.id,e.estaca[1],c(2*e.rs),c(e.za||0),c(e.L),p.met==='av'?c(p.F1):'',p.met==='av'?c(p.F2):'',c(p.Np),c(p.rp),c(p.Rl),c(p.Rp),c(p.Rult),c(e.Q),c(p.Rult/e.Q),p.zZero==null?'base':c(p.zZero),c(p.PB)].join(';'))}
+  l.push('','Camadas ao longo do fuste','Elemento;De (cm);Até (cm);NSPT;Solo;rl (kgf/cm²);Atrito máximo (kgf/cm);Trecho usado (cm);Atrito aplicado (kgf);Esforço normal no fim do trecho (kgf)');
+  for(const e of el){let N=e.Q;for(const q of e.cap.cam){const A=q.f*q.usado;N-=A;l.push([e.id,c(q.z1),c(q.z2),c(q.N),SOLOS_SPT[q.so][0],c(q.rl),c(q.f),c(q.usado),c(A),c(Math.max(0,N))].join(';'))}}
+  baixar('capacidade_carga.csv','﻿'+l.join('\r\n')+'\r\n','text/csv')});
+const fmt=(v,d=2)=>v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fmtI=v=>v.toLocaleString('pt-BR');
+function kpis(){
+  const d=dados,it=d?[[fmtI(d.els.length),'elementos'],[fmtI(d.pts.length),'pontos'],[Math.max(...d.perfis.map(p=>p.length)),'camadas (máx.)'],[d.perfis.length,'perfis'],[fmtI(d.nB+d.nF),'cargas pontuais']]:[['—','elementos'],['—','pontos'],['—','camadas'],['—','perfis']];
+  if(res&&res.length){const mx=res.reduce((a,r)=>r[7]>a[7]?r:a);it.push([fmt(mx[7],3),`W total máx. (ponto ${mx[0]})`])}
+  if(resTopo&&resTopo.length){const mx=resTopo.reduce((a,r)=>r.wt>a.wt?r:a);it.push([fmt(mx.wt,3),`W topo máx. (elem. ${mx.id})`])}
+  $('kpis').innerHTML=it.map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+}
+
+// ================================================================= cálculo
+const opcoes=()=>({t4s:$('t4Soildef').checked,neg:$('optNeg').checked});
+const descModo=o=>o.t4s&&o.neg?'compatível com o SOILDEF':`4º termo ${o.t4s?'do SOILDEF':'correto'}, ${o.neg?'sem':'com'} contribuições negativas`;
+const numCampo=id=>{const s=String($(id).value).trim().replace(',','.');return s===''?NaN:Number(s)};
+function centro(e){if(e.tipo==='C')return[e.x,e.y];const a=e.ang*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);return[e.x+e.sl/2*ux-e.sb/2*uy,e.y+e.sl/2*uy+e.sb/2*ux]}
+// Encurtamento elástico com o topo na cota de arrasamento za: δ = ∫N dz/(Ep·A), de za até a base,
+// = [PB·(L − za) + ∫f(z)·(z − za) dz]/(Ep·A) = [PB·L + ∫f(z)·z dz − za·P]/(Ep·A); Simpson é exato para f linear.
+function encurtamento(e,Epad){
+  const Ep=e.Ep>0?e.Ep:Epad,A=e.A>0?e.A:(e.tipo==='C'?Math.PI*(e.rs>0?e.rs:e.rb)**2:e.sl*e.sb),za=e.za||0;
+  let Fat=0,M=e.PB*e.L;
+  for(const[d1,d2,f1,f2]of e.diags){const h=d2-d1;if(!(h>0))continue;Fat+=(f1+f2)/2*h;M+=h/6*(f1*d1+(f1+f2)*(d1+d2)+f2*d2)}
+  const P=e.PB+Fat;M-=za*P;
+  return {P,Ep,A,dl:Ep>0&&A>0?M/(Ep*A):0};
+}
+$('bCalc').addEventListener('click',async()=>{
+  if(!dados)return;const op=opcoes(),d=dados,t0=performance.now(),m=$('msgCalc');
+  const Epad=numCampo('optEp'),dz=numCampo('optDz');
+  if(!(Epad>0)){m.className='msg err';m.textContent='Informe o Ep padrão (kgf/cm²), maior que 0.';return}
+  if(!(dz>=0)){m.className='msg err';m.textContent='O ponto abaixo da base deve ser ≥ 0 cm.';return}
+  m.className='msg';
+  const pe=d.els.map(e=>{const[xc,yc]=centro(e);return[xc,yc,e.L+dz,e.perfil||1,e.id]}),todos=[...d.pts,...pe],np=d.pts.length;
+  const b=$('bCalc'),pg=$('prog'),bar=pg.firstElementChild;b.disabled=true;pg.style.display='block';
+  m.textContent='Calculando…';
+  const {out,nw}=await calcularTodos({B:d.B,F:d.F,perfis:d.perfis,pts:todos},op,(k,n)=>{bar.style.width=(100*k/n)+'%';m.textContent=`Calculando: ${fmtI(k)} de ${fmtI(n)} pontos e elementos…`});
+  b.disabled=!dados;pg.style.display='none';bar.style.width='0';
+  if(d!==dados)return;
+  res=d.pts.map((p,i)=>[p[4],p[0],p[1],p[2],p[3],out[i][0],out[i][1],out[i][0]+out[i][1]]);res.op=op;
+  resTopo=d.els.map((e,i)=>{const o=out[np+i],en=encurtamento(e,Epad),ws=o[0]+o[1];return{id:e.id,x:pe[i][0],y:pe[i][1],za:e.za||0,L:e.L,perfil:pe[i][3],P:en.P,Ep:en.Ep,A:en.A,wb:o[0],wf:o[1],ws,dl:en.dl,wt:ws+en.dl}});
+  resTopo.op=op;resTopo.dz=dz;triTopo=null;
+  m.textContent=`Concluído em ${fmt((performance.now()-t0)/1000,1)} s (${descModo(op)}; ${nw?nw+' núcleo(s)':'sem workers'}).`;
+  kpis();mostrarTabela();mostrarTopo();desenhar();desenharIso();
+});
+function mostrarTopo(){
+  $('sTopo').hidden=!resTopo;if(!resTopo)return;
+  const f5=v=>fmt(v,5);
+  $('tbTopo').innerHTML=resTopo.map(r=>`<tr><td>${r.id}</td><td>${fmt(r.x,1)}</td><td>${fmt(r.y,1)}</td><td>${fmt(r.za,0)}</td><td>${fmt(r.L,0)}</td><td>${fmtI(Math.round(r.P))}</td><td>${f5(r.wb)}</td><td>${f5(r.wf)}</td><td>${f5(r.ws)}</td><td>${f5(r.dl)}</td><td><b>${f5(r.wt)}</b></td></tr>`).join('');
+  const mx=resTopo.reduce((a,r)=>r.wt>a.wt?r:a),mn=resTopo.reduce((a,r)=>r.wt<a.wt?r:a);
+  $('topoRes').textContent=`W solo no eixo de cada elemento, ${String(resTopo.dz).replace('.',',')} cm abaixo da base, devido a todos os elementos (${descModo(resTopo.op)}). W topo = W solo + encurtamento elástico. Varia de ${fmt(mn.wt,3)} cm (elemento ${mn.id}) a ${fmt(mx.wt,3)} cm (elemento ${mx.id}); diferença de ${fmt(mx.wt-mn.wt,3)} cm.`;
+}
+function csvTopo(){
+  const c=v=>String(+(+v).toPrecision(12)).replace('.',',');
+  const l=[`Recalque no topo dos elementos;${descModo(resTopo.op)};ponto ${c(resTopo.dz)} cm abaixo da base`,'Elemento;X centro (cm);Y centro (cm);Topo (cm);Base (cm);Perfil;Carga no topo (kgf);Ep (kgf/cm²);Área (cm²);W solo ponta (cm);W solo atrito (cm);W solo (cm);Encurtamento elástico (cm);W topo (cm)',
+    ...resTopo.map(r=>[r.id,c(r.x),c(r.y),c(r.za),c(r.L),r.perfil,c(r.P),c(r.Ep),c(r.A),c(r.wb),c(r.wf),c(r.ws),c(r.dl),c(r.wt)].join(';'))];
+  baixar('recalque_topo_elementos.csv','﻿'+l.join('\r\n')+'\r\n','text/csv');
+}
+$('bTopoCsv').addEventListener('click',()=>resTopo&&csvTopo());
+function mostrarTabela(){
+  $('sRes').hidden=!res.length;const temCmp=!!(cmpRes&&cmpRes.length);$('thCmp').hidden=!temCmp;
+  const f5=v=>fmt(v,5),f1=v=>fmt(v,1);let maxE=[0,0,0];
+  const mapa=temCmp?new Map(cmpRes.map(o=>[o[0],o])):null;
+  $('tb').innerHTML=res.map(r=>{let c='';
+    if(temCmp){const o=mapa.get(r[0]);if(o){const e=[5,6,7].map((j,k)=>Math.abs(o[k+1])>1e-12?Math.abs(r[j]-o[k+1])/Math.abs(o[k+1]):0);e.forEach((v,k)=>{if(v>maxE[k])maxE[k]=v});c=`<td>${fmt((r[7]-o[3])/o[3]*100,4)}%</td>`}else c='<td>—</td>'}
+    return `<tr><td>${r[0]}</td><td>${f1(r[1])}</td><td>${f1(r[2])}</td><td>${f1(r[3])}</td><td>${r[4]}</td><td>${f5(r[5])}</td><td>${f5(r[6])}</td><td><b>${f5(r[7])}</b></td>${c}</tr>`}).join('');
+  const cp=$('cmp');cp.hidden=!temCmp;
+  if(temCmp)cp.textContent=`Comparação com o RESULTS.DAT carregado (${cmpRes.length} linhas): erro relativo máximo ${fmt(maxE[0]*100,4)}% na ponta, ${fmt(maxE[1]*100,4)}% no atrito e ${fmt(maxE[2]*100,4)}% no total.`+(res.op.t4s&&res.op.neg?'':' Atenção: formulação diferente da do original, diferenças são esperadas.');
+  window.SOILDEF_ERRO_MAX=maxE;
+}
+
+// ================================================================= saída
+// Formato numérico do PRINT do Turbo Basic (precisão dupla, 16 dígitos)
+function numBasic(v){
+  if(v===0)return '0';const neg=v<0,[m,ex]=Math.abs(v).toExponential(15).split('e');
+  let dig=m.replace('.','').replace(/0+$/,'')||'0';const e=+ex,n=dig.length;let s;
+  if(e>=0&&e<16)s=n>e+1?dig.slice(0,e+1)+'.'+dig.slice(e+1):dig+'0'.repeat(e+1-n);
+  else if(e<0&&(-e-1)+n<=16)s='.'+'0'.repeat(-e-1)+dig;
+  else s=dig[0]+(n>1?'.'+dig.slice(1):'')+'E'+(e<0?'-':'+')+String(Math.abs(e)).padStart(3,'0');
+  return (neg?'-':'')+s;
+}
+function baixarBlob(nome,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+function baixar(nome,txt,tipo){baixarBlob(nome,new Blob([txt],{type:tipo}))}
+$('bDat').addEventListener('click',()=>baixar('RESULTS.DAT',res.map(r=>`${r[0]},${numBasic(r[5])},${numBasic(r[6])},${numBasic(r[7])}`).join('\r\n')+'\r\n','text/plain'));
+$('bCsv').addEventListener('click',()=>{
+  const c=v=>String(v).replace('.',',');
+  const l=['Ponto;X (cm);Y (cm);Z (cm);Perfil;W ponta (cm);W atrito (cm);W total (cm)',...res.map(r=>[r[0],c(r[1]),c(r[2]),c(r[3]),r[4],c(r[5]),c(r[6]),c(r[7])].join(';'))];
+  baixar(`recalques_pontos.csv`,'﻿'+l.join('\r\n')+'\r\n','text/csv');
+});
+
+// ================================================================= planta
+const VIR=['#fde725','#5ec962','#21918c','#3b528b','#440154'];
+function cor(t){t=Math.min(1,Math.max(0,t))*(VIR.length-1);const i=Math.min(VIR.length-2,Math.floor(t)),f=t-i,h=s=>[1,3,5].map(j=>parseInt(s.slice(j,j+2),16)),a=h(VIR[i]),b=h(VIR[i+1]);return `rgb(${a.map((v,k)=>Math.round(v+(b[k]-v)*f)).join(',')})`}
+const fig=$('fig'),tip=$('tip');
+function limites(d){
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+  const inc=(x,y)=>{if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y};
+  for(const e of d.els){if(e.tipo==='C'){const s=Math.max(e.rb,e.rs);inc(e.x-s,e.y-s);inc(e.x+s,e.y+s)}else{const a=e.ang*Math.PI/180,u=[Math.cos(a),Math.sin(a)],w=[-u[1],u[0]];for(const[s,t]of[[0,0],[e.sl,0],[e.sl,e.sb],[0,e.sb]])inc(e.x+s*u[0]+t*w[0],e.y+s*u[1]+t*w[1])}}
+  for(const p of d.pts)inc(p[0],p[1]);
+  return [x0,x1,y0,y1];
+}
+const passoNice=v=>{const p=10**Math.floor(Math.log10(v)),r=v/p;return (r<2?1:r<5?2:5)*p};
+function contorno(e,X,Y,cor){
+  if(e.tipo==='C')return `<circle cx="${X(e.x)}" cy="${Y(e.y)}" r="${Math.max(2,(e.diags.length?e.rs:e.rb)*Math.abs(X(1)-X(0))).toFixed(1)}" fill="none" stroke="${cor}" stroke-width="1.2" stroke-opacity=".7"/>`;
+  const a=e.ang*Math.PI/180,u=[Math.cos(a),Math.sin(a)],w=[-u[1],u[0]];
+  return `<polygon points="${[[0,0],[e.sl,0],[e.sl,e.sb],[0,e.sb]].map(([s,t])=>`${X(e.x+s*u[0]+t*w[0])},${Y(e.y+s*u[1]+t*w[1])}`).join(' ')}" fill="none" stroke="${cor}" stroke-width="1.2" stroke-opacity=".7"/>`;
+}
+function desenhar(){
+  fig.querySelector('svg')?.remove();$('figEmpty').hidden=!!dados;if(!dados){fig.style.height='';return}
+  const d=dados,m={l:56,r:16,t:16,b:40};
+  let [x0,x1,y0,y1]=limites(d);
+  const pad=Math.max(x1-x0,y1-y0,100)*.04;x0-=pad;x1+=pad;y0-=pad;y1+=pad;
+  const W=fig.clientWidth,H=Math.round(Math.min(600,Math.max(260,(W-m.l-m.r)*(y1-y0)/(x1-x0)+m.t+m.b)));
+  if(fig.clientHeight!==H)fig.style.height=H+'px';
+  const k=Math.min((W-m.l-m.r)/(x1-x0),(H-m.t-m.b)/(y1-y0)),ox=m.l+((W-m.l-m.r)-(x1-x0)*k)/2,oy=m.t+((H-m.t-m.b)-(y1-y0)*k)/2;
+  const X=x=>(ox+(x-x0)*k).toFixed(1),Y=y=>(oy+(y1-y)*k).toFixed(1);
+  const passo=v=>{const p=10**Math.floor(Math.log10(v)),r=v/p;return (r<2?1:r<5?2:5)*p};
+  const nT=W<520?4:7,sx=passo((x1-x0)/nT),sy=passo((y1-y0)/Math.max(3,Math.round(nT*(y1-y0)/(x1-x0))));
+  const g=[];
+  for(let v=Math.ceil(x0/sx)*sx;v<=x1;v+=sx)g.push(`<line x1="${X(v)}" x2="${X(v)}" y1="${Y(y0)}" y2="${Y(y1)}" stroke="var(--rule)" stroke-width=".6"/><text x="${X(v)}" y="${+Y(y0)+18}" text-anchor="middle">${+v.toPrecision(12)}</text>`);
+  for(let v=Math.ceil(y0/sy)*sy;v<=y1;v+=sy)g.push(`<line x1="${X(x0)}" x2="${X(x1)}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)" stroke-width=".6"/><text x="${X(x0)-6}" y="${+Y(v)+4}" text-anchor="end">${+v.toPrecision(12)}</text>`);
+  g.push(`<text x="${X(x1)}" y="${+Y(y0)+34}" text-anchor="end">x (cm)</text>`);
+  // depois do cálculo, as cores mostram o recalque no topo de cada elemento (padrão) ou o W total nos pontos da aba Pontos
+  const topo=resTopo&&resTopo.length===d.els.length?resTopo:null,temPts=!!(res&&res.length);
+  $('mapCor').hidden=!(topo&&temPts);
+  const modo=topo&&!(temPts&&$('mapCor').value==='pts')?'topo':temPts?'pts':null;
+  const vs=modo==='topo'?topo.map(r=>r.wt):modo==='pts'?res.map(r=>r[7]):[];
+  let mn=Math.min(...vs),mx=Math.max(...vs);if(!(mx>mn))mx=mn+1e-9;
+  const cv=v=>cor((v-mn)/(mx-mn));
+  d.els.forEach((e,i)=>{
+    const fill=modo==='topo'?cv(topo[i].wt):e.PB&&!e.diags.length?'color-mix(in srgb,var(--co2) 18%,transparent)':'none',op=modo==='topo'?1:.55,sw=modo==='topo'?.9:1.2;
+    if(e.tipo==='C')g.push(`<circle data-e="${i}" cx="${X(e.x)}" cy="${Y(e.y)}" r="${Math.max(modo==='topo'?4:2,(e.diags.length||e.sond?e.rs:e.rb)*k).toFixed(1)}" fill="${fill}" stroke="var(--ink)" stroke-width="${sw}" opacity="${op}"/>`);
+    else{const a=e.ang*Math.PI/180,u=[Math.cos(a),Math.sin(a)],w=[-u[1],u[0]],c=[[0,0],[e.sl,0],[e.sl,e.sb],[0,e.sb]].map(([s,t])=>`${X(e.x+s*u[0]+t*w[0])},${Y(e.y+s*u[1]+t*w[1])}`).join(' ');g.push(`<polygon data-e="${i}" points="${c}" fill="${fill}" stroke="var(--ink)" stroke-width="${sw}" opacity="${op}"/>`)}
+  });
+  const rp=Math.max(3,Math.min(8,k*20,(W-m.l-m.r)/Math.sqrt(d.pts.length)/4));
+  d.pts.forEach((p,i)=>{
+    if(modo==='topo')g.push(`<rect data-i="${i}" x="${(X(p[0])-3).toFixed(1)}" y="${(Y(p[1])-3).toFixed(1)}" width="6" height="6" transform="rotate(45 ${X(p[0])} ${Y(p[1])})" fill="var(--bg)" stroke="var(--mut)" stroke-width="1.2"/>`);
+    else g.push(`<circle data-i="${i}" cx="${X(p[0])}" cy="${Y(p[1])}" r="${rp.toFixed(1)}" fill="${modo==='pts'?cv(res[i][7]):'var(--co2)'}" stroke="var(--bg)" stroke-width="1.2"/>`)});
+  fig.insertAdjacentHTML('beforeend',`<svg role="img" aria-label="Planta com elementos e pontos de cálculo">${g.join('')}</svg>`);
+  $('legend').hidden=!modo;if(modo){$('lgMin').textContent=fmt(mn,3)+' cm';$('lgMax').textContent=fmt(mx,3)+' cm'}
+  $('mapTitle').textContent=modo==='topo'?'Recalque no topo dos elementos (W topo)':modo==='pts'?'Recalque total nos pontos':'Planta: elementos e pontos';
+}
+$('mapCor').addEventListener('change',()=>desenhar());
+fig.addEventListener('mousemove',e=>{const ds=e.target.dataset||{};let txt=null;
+  if(ds.e!=null){const el=dados.els[+ds.e],r=resTopo&&resTopo[+ds.e];
+    txt=`Elemento ${el.id} · x ${fmt(el.x,0)} · y ${fmt(el.y,0)} · base ${fmt(el.L,0)} cm`+(r?` · W topo ${fmt(r.wt,4)} cm (solo ${fmt(r.ws,4)} + encurt. ${fmt(r.dl,4)})`:'')}
+  else if(ds.i!=null){const p=dados.pts[+ds.i],r=res&&res[+ds.i];txt=`Ponto ${p[4]} · x ${p[0]} · y ${p[1]} · z ${p[2]}`+(r?` · W total ${fmt(r[7],4)} cm`:'')}
+  if(txt==null){tip.style.display='none';return}
+  tip.textContent=txt;
+  tip.style.display='block';tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=(e.clientY+14)+'px'});
+fig.addEventListener('mouseleave',()=>tip.style.display='none');
+let larg=0;const ro=new ResizeObserver(()=>{const w=fig.clientWidth;if(w!==larg){larg=w;desenhar()}});ro.observe(fig);
+
+// ================================================================= isovalores
+const figI=$('figIso'),cvI=$('cvIso'),svI=$('svIso');let iso=null,isoVis=null,triTopo=null;
+const sonda=document.createElement('span');sonda.style.display='none';document.body.appendChild(sonda);
+const corCSS=v=>{sonda.style.color=`var(${v})`;return getComputedStyle(sonda).color};
+// marching squares: segmentos [[gi,gj],[gi,gj]] em coordenadas da malha
+const TAB={1:[[3,0]],2:[[0,1]],3:[[3,1]],4:[[1,2]],6:[[0,2]],7:[[3,2]],8:[[2,3]],9:[[0,2]],11:[[1,2]],12:[[3,1]],13:[[0,1]],14:[[3,0]]};
+function isolinha(v,nx,ny,L){
+  const sg=[],N1=nx+1;
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    const a=v[j*N1+i],b=v[j*N1+i+1],c=v[(j+1)*N1+i+1],d=v[(j+1)*N1+i];
+    const id=(a>=L?1:0)|(b>=L?2:0)|(c>=L?4:0)|(d>=L?8:0);if(id===0||id===15)continue;
+    const t=(p,q)=>q===p?.5:(L-p)/(q-p),E=[[i+t(a,b),j],[i+1,j+t(b,c)],[i+t(d,c),j+1],[i,j+t(a,d)]];
+    let pr=TAB[id];
+    if(id===5)pr=(a+b+c+d)/4>=L?[[0,1],[2,3]]:[[3,0],[1,2]];
+    else if(id===10)pr=(a+b+c+d)/4>=L?[[3,0],[1,2]]:[[0,1],[2,3]];
+    for(const[p,q]of pr)sg.push([E[p],E[q]]);
+  }
+  return sg;
+}
+// Delaunay (Bowyer-Watson) para o mapa por elemento: P=[[x,y],...] -> triângulos [i,j,k]
+function delaunay(P){
+  const n=P.length;if(n<3)return[];
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;for(const[x,y]of P){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  const D=Math.max(x1-x0,y1-y0,1)*50,cx=(x0+x1)/2,cy=(y0+y1)/2,V=P.concat([[cx-D,cy-D],[cx+D,cy-D],[cx,cy+D]]);
+  const circ=(a,b,c)=>{const[ax,ay]=V[a],[bx,by]=V[b],[qx,qy]=V[c],d=2*(ax*(by-qy)+bx*(qy-ay)+qx*(ay-by));
+    if(Math.abs(d)<1e-12)return{a,b,c,x:0,y:0,r2:Infinity};
+    const A2=ax*ax+ay*ay,B2=bx*bx+by*by,C2=qx*qx+qy*qy,ux=(A2*(by-qy)+B2*(qy-ay)+C2*(ay-by))/d,uy=(A2*(qx-bx)+B2*(ax-qx)+C2*(bx-ax))/d;
+    return{a,b,c,x:ux,y:uy,r2:(ax-ux)**2+(ay-uy)**2}};
+  let T=[circ(n,n+1,n+2)];
+  for(let i=0;i<n;i++){const[px,py]=V[i],ruins=[],bons=[];
+    for(const t of T)((px-t.x)**2+(py-t.y)**2<t.r2*(1-1e-10)?ruins:bons).push(t);
+    const borda=new Map();
+    for(const t of ruins)for(const[u,w]of[[t.a,t.b],[t.b,t.c],[t.c,t.a]]){const k=u<w?u+','+w:w+','+u;borda.set(k,borda.has(k)?null:[u,w])}
+    T=bons;for(const e of borda.values())if(e)T.push(circ(e[0],e[1],i))}
+  const s2=(Math.max(x1-x0,y1-y0)||1)**2;
+  return T.filter(t=>t.a<n&&t.b<n&&t.c<n).map(t=>[t.a,t.b,t.c]).filter(([a,b,c])=>Math.abs((V[b][0]-V[a][0])*(V[c][1]-V[a][1])-(V[c][0]-V[a][0])*(V[b][1]-V[a][1]))>1e-9*s2);
+}
+// Remove do contorno, repetidamente, os triângulos achatados (raio inscrito / raio circunscrito < 0,1),
+// que surgem quando os elementos da borda estão quase alinhados e distorcem as curvas.
+function podaBorda(P,T){
+  const raz=([a,b,c])=>{const A=Math.hypot(P[b][0]-P[c][0],P[b][1]-P[c][1]),B=Math.hypot(P[a][0]-P[c][0],P[a][1]-P[c][1]),C=Math.hypot(P[a][0]-P[b][0],P[a][1]-P[b][1]),s=(A+B+C)/2,ar=Math.sqrt(Math.max(0,s*(s-A)*(s-B)*(s-C)));
+    return ar>0?(ar/s)/(A*B*C/(4*ar)):0};
+  let viva=T.map(()=>true),mudou=true;const r=T.map(raz),ch=(u,w)=>u<w?u+','+w:w+','+u;
+  while(mudou){mudou=false;const cnt=new Map();
+    T.forEach((t,i)=>{if(viva[i])for(const[u,w]of[[t[0],t[1]],[t[1],t[2]],[t[2],t[0]]])cnt.set(ch(u,w),(cnt.get(ch(u,w))||0)+1)});
+    T.forEach((t,i)=>{if(viva[i]&&r[i]<.1&&[[t[0],t[1]],[t[1],t[2]],[t[2],t[0]]].some(([u,w])=>cnt.get(ch(u,w))===1)){viva[i]=false;mudou=true}})}
+  return T.filter((_,i)=>viva[i]);
+}
+// Clough-Tocher: cada triângulo é dividido no baricentro em 3 cúbicas de Bézier com continuidade C1.
+// Passa exatamente pelos valores dos nós; gradientes nos nós por ajuste local de quadrática (mínimos quadrados).
+function cloughTocher(P,T,v){
+  const n=P.length,viz=[...Array(n)].map(()=>new Set()),gT=[...Array(n)].map(()=>[0,0,0]);
+  for(const[a,b,c]of T){viz[a].add(b).add(c);viz[b].add(a).add(c);viz[c].add(a).add(b);
+    const[ax,ay]=P[a],[bx,by]=P[b],[cx,cy]=P[c],d=(bx-ax)*(cy-ay)-(cx-ax)*(by-ay),A=Math.abs(d)/2;
+    const gx=((v[b]-v[a])*(cy-ay)-(v[c]-v[a])*(by-ay))/d,gy=((v[c]-v[a])*(bx-ax)-(v[b]-v[a])*(cx-ax))/d;
+    for(const i of[a,b,c]){gT[i][0]+=A*gx;gT[i][1]+=A*gy;gT[i][2]+=A}}
+  const resolve=(M,m)=>{for(let c=0;c<m;c++){let p=c;for(let r=c+1;r<m;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;
+      if(Math.abs(M[p][c])<1e-10)return null;[M[c],M[p]]=[M[p],M[c]];
+      for(let r=0;r<m;r++)if(r!==c){const f=M[r][c]/M[c][c];for(let k=c;k<=m;k++)M[r][k]-=f*M[c][k]}}
+    return M.map((r,i)=>r[m]/r[i])};
+  const G=P.map((p,i)=>{const S=new Set(viz[i]);if(S.size<7)for(const j of viz[i])for(const k of viz[j])if(k!==i)S.add(k);
+    let h=0;for(const j of S)h+=Math.hypot(P[j][0]-p[0],P[j][1]-p[1]);h=h/S.size||1;
+    for(const m of S.size>=6?[5,2]:[2]){const M=[...Array(m)].map(()=>new Float64Array(m+1));
+      for(const j of S){const dx=(P[j][0]-p[0])/h,dy=(P[j][1]-p[1])/h,d2=dx*dx+dy*dy;if(!(d2>0))continue;
+        const w=1/d2,r=m===2?[dx,dy]:[dx,dy,dx*dx/2,dx*dy,dy*dy/2],f=v[j]-v[i];
+        for(let a=0;a<m;a++){for(let b=0;b<m;b++)M[a][b]+=w*r[a]*r[b];M[a][m]+=w*r[a]*f}}
+      const s=resolve(M,m);if(s&&s.every(Number.isFinite))return[s[0]/h,s[1]/h]}
+    return gT[i][2]>0?[gT[i][0]/gT[i][2],gT[i][1]/gT[i][2]]:[0,0]});
+  const dot=(g,x,y)=>g[0]*x+g[1]*y,ARE=[[0,1],[1,2],[2,0]];
+  // redes de controle: para cada triângulo, 3 subtriângulos (Vi,Vj,S), na ordem das arestas (0,1),(1,2),(2,0)
+  const redes=T.map(t=>{const V=t.map(i=>P[i]),f=t.map(i=>v[i]),g=t.map(i=>G[i]),Sx=(V[0][0]+V[1][0]+V[2][0])/3,Sy=(V[0][1]+V[1][1]+V[2][1])/3;
+    const e=(i,j)=>f[i]+dot(g[i],V[j][0]-V[i][0],V[j][1]-V[i][1])/3,s1=[0,1,2].map(i=>f[i]+dot(g[i],Sx-V[i][0],Sy-V[i][1])/3);
+    const qq=ARE.map(([i,j])=>{const b300=f[i],b030=f[j],b210=e(i,j),b120=e(j,i),b201=s1[i],b021=s1[j];
+      const ex=V[j][0]-V[i][0],ey=V[j][1]-V[i][1],L=Math.hypot(ex,ey),tx=ex/L,ty=ey/L,nx=-ty,ny=tx;
+      const ux=Sx-(V[i][0]+V[j][0])/2,uy=Sy-(V[i][1]+V[j][1])/2;
+      const dt=3*(.25*(b210-b300)+.5*(b120-b210)+.25*(b030-b120))/L,dn=((g[i][0]+g[j][0])*nx+(g[i][1]+g[j][1])*ny)/2;
+      const D=(ux*tx+uy*ty)*dt+(ux*nx+uy*ny)*dn;
+      return 2*(D/3-.25*(b201-.5*b300-.5*b210)-.25*(b021-.5*b120-.5*b030))+.5*b210+.5*b120});
+    const s2=[0,1,2].map(i=>(s1[i]+qq[i]+qq[(i+2)%3])/3),bS=(s2[0]+s2[1]+s2[2])/3;
+    return ARE.map(([i,j],k)=>[f[i],f[j],bS,e(i,j),e(j,i),s1[i],s2[i],s1[j],s2[j],qq[k]])});
+  // l = coordenadas baricêntricas no triângulo ti; o subtriângulo é o oposto ao menor l
+  return(ti,l0,l1,l2)=>{const l=[l0,l1,l2],k=l0<=l1&&l0<=l2?0:l1<=l2?1:2,a=(k+1)%3,b=(k+2)%3,
+      r=redes[ti][a],u=l[a]-l[k],w=l[b]-l[k],z=3*l[k];
+    return r[0]*u*u*u+r[1]*w*w*w+r[2]*z*z*z+3*(r[3]*u*u*w+r[4]*u*w*w+r[5]*u*u*z+r[6]*u*z*z+r[7]*w*w*z+r[8]*w*z*z)+6*r[9]*u*w*z};
+}
+function preparaIso(){
+  iso=null;triTopo=null;$('sIso').hidden=!dados;$('msgIso').textContent='';$('msgIso').className='msg';
+  if(dados){
+    let zb;if(dados.pts.length){const cnt=new Map();for(const p of dados.pts)cnt.set(p[2],(cnt.get(p[2])||0)+1);let nb=0;for(const[z,n]of cnt)if(n>nb){zb=z;nb=n}}
+    else zb=Math.max(...dados.els.map(e=>e.L))+1;
+    $('isoZ').value=zb;$('isoPerfil').max=dados.perfis.length;
+    const s=+$('isoPerfil').value;if(!(Number.isInteger(s)&&s>=1&&s<=dados.perfis.length))$('isoPerfil').value=1}
+  ajustaFonte();
+}
+const GRANDEZAS={topo:[['wt','W topo'],['ws','W solo'],['dl','Encurtamento elástico']],malha:[['wtot','W total'],['wb','W ponta'],['wf','W atrito']]};
+function ajustaFonte(){
+  const f=$('isoFonte').value,topo=f==='topo';
+  for(const el of document.querySelectorAll('.soMalha'))el.hidden=topo;
+  for(const el of document.querySelectorAll('.soTopo'))el.hidden=!topo;
+  const atual=$('isoQ').value;$('isoQ').innerHTML=GRANDEZAS[f].map(([v,t])=>`<option value="${v}">${t}</option>`).join('');
+  if(GRANDEZAS[f].some(o=>o[0]===atual))$('isoQ').value=atual;
+  $('isoHint').textContent=topo?'Curvas de igual recalque traçadas só com os valores no topo de cada elemento, nas coordenadas X-Y do seu centro (triangulação de Delaunay, dentro do contorno do grupo). A interpolação suave usa cúbicas de Clough-Tocher, com continuidade de inclinação entre triângulos, e passa exatamente pelos valores de cada elemento. Os valores vêm do botão Calcular.'
+    :'Recalque do solo numa malha regular em planta, na profundidade z. Use z abaixo das pontas (por exemplo, 1 cm abaixo) para que os nós não caiam sobre as cargas.';
+  $('msgIso').textContent=topo?'':(iso?$('msgIso').textContent:'');
+  desenharIso();
+}
+$('isoFonte').addEventListener('change',ajustaFonte);
+$('bIso').addEventListener('click',async()=>{
+  if(!dados)return;const d=dados,m=$('msgIso');m.className='msg';
+  const z=numCampo('isoZ'),s=+$('isoPerfil').value,n=+$('isoRes').value;
+  if(!(z>=0)){m.className='msg err';m.textContent='Informe a profundidade z (cm), maior ou igual a 0.';return}
+  if(!Number.isInteger(s)||s<1||s>d.perfis.length){m.className='msg err';m.textContent=`O perfil deve estar entre 1 e ${d.perfis.length}.`;return}
+  const[a0,a1,b0,b1]=limites(d),mg=Math.max(a1-a0,b1-b0,200)*.08,x0=a0-mg,x1=a1+mg,y0=b0-mg,y1=b1+mg,Lx=x1-x0,Ly=y1-y0;
+  const nx=Lx>=Ly?n:Math.max(8,Math.round(n*Lx/Ly)),ny=Lx>=Ly?Math.max(8,Math.round(n*Ly/Lx)):n,dx=Lx/nx,dy=Ly/ny,pts=[];
+  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++)pts.push([x0+i*dx,y0+j*dy,z,s,pts.length+1]);
+  const op=opcoes(),b=$('bIso'),pg=$('progIso'),bar=pg.firstElementChild,t0=performance.now();
+  b.disabled=true;pg.style.display='block';
+  const{out}=await calcularTodos({B:d.B,F:d.F,perfis:d.perfis,pts},op,(k,N)=>{bar.style.width=(100*k/N)+'%';m.textContent=`Calculando a malha: ${fmtI(k)} de ${fmtI(N)} nós…`});
+  b.disabled=false;pg.style.display='none';bar.style.width='0';
+  if(d!==dados)return;
+  const N=pts.length,wb=new Float64Array(N),wf=new Float64Array(N);out.forEach((o,k)=>{wb[k]=o[0];wf[k]=o[1]});
+  iso={nx,ny,x0,y0,dx,dy,wb,wf,z,s,op};
+  m.textContent=`Malha de ${nx+1} × ${ny+1} nós em z = ${String(z).replace('.',',')} cm, perfil ${s} (${descModo(op)}), calculada em ${fmt((performance.now()-t0)/1000,1)} s.`;
+  desenharIso();
+});
+const avisoIso=()=>{if(iso&&$('isoFonte').value==='malha')$('msgIso').textContent='Parâmetros alterados: clique em Calcular mapa para atualizar.'};
+for(const id of ['isoZ','isoPerfil','isoRes','t4Soildef','t4Correto','optNeg'])$(id).addEventListener('change',avisoIso);
+for(const id of ['t4Soildef','t4Correto','optNeg','optEp','optDz'])$(id).addEventListener('change',()=>{if(resTopo)$('msgCalc').textContent='Opções alteradas: clique em Calcular para atualizar os resultados.'});
+for(const id of ['isoQ','isoEq','isoInt'])$(id).addEventListener('input',()=>desenharIso());
+function vazioIso(msg){
+  $('isoEmpty').textContent=msg;$('isoEmpty').hidden=false;$('isoLeg').innerHTML='';$('isoTit').textContent='Curvas de isorrecalque';
+  figI.style.height='';cvI.width=cvI.height=0;svI.innerHTML='';isoVis=null;$('rowIsoExp').hidden=true;
+}
+function desenharIso(){
+  if(!dados)return vazioIso('');
+  const q=$('isoQ').value,nome=(GRANDEZAS.topo.concat(GRANDEZAS.malha).find(o=>o[0]===q)||['',''])[1];
+  if($('isoFonte').value==='topo'){
+    if(!resTopo)return vazioIso('Clique em Calcular (painel Formulação) para obter o recalque no topo dos elementos.');
+    if(!triTopo){const vis=new Map(),P=[],R=[];
+      for(const r of resTopo){const k=r.x.toFixed(3)+','+r.y.toFixed(3);if(!vis.has(k)){vis.set(k,1);P.push([r.x,r.y]);R.push(r)}}
+      triTopo={P,R,T:podaBorda(P,delaunay(P))}}
+    const{P,R,T}=triTopo;
+    if(!T.length)return vazioIso('São necessários pelo menos 3 elementos que não estejam todos numa mesma linha.');
+    const v=Float64Array.from(R,r=>r[q]),suave=$('isoInt').value==='ct';
+    // valor no triângulo ti com coordenadas baricêntricas (l1,l2,l3): linear ou Clough-Tocher (cúbico por partes, C1)
+    let val;if(suave){triTopo.ct=triTopo.ct||{};const ct=triTopo.ct[q]||(triTopo.ct[q]=cloughTocher(P,T,v));val=ct}
+    else val=(ti,l1,l2,l3)=>{const t=T[ti];return l1*v[t[0]]+l2*v[t[1]]+l3*v[t[2]]};
+    // malha refinada (só no modo suave) para traçar as curvas por triângulos
+    const nr=suave?Math.max(2,Math.min(12,Math.round(Math.sqrt(80000/T.length)))):1,RX=[],RY=[],RV=[],RT=[];
+    for(let ti=0;ti<T.length;ti++){const t=T[ti],b0=RX.length,id=(i,j)=>b0+i*(nr+1)-i*(i-1)/2+j;
+      for(let i=0;i<=nr;i++)for(let j=0;j<=nr-i;j++){const l1=i/nr,l2=j/nr,l3=1-l1-l2;
+        RX.push(l1*P[t[0]][0]+l2*P[t[1]][0]+l3*P[t[2]][0]);RY.push(l1*P[t[0]][1]+l2*P[t[1]][1]+l3*P[t[2]][1]);RV.push(val(ti,l1,l2,Math.max(0,l3)))}
+      for(let i=0;i<nr;i++)for(let j=0;j<nr-i;j++){RT.push([id(i,j),id(i+1,j),id(i,j+1)]);if(j<nr-i-1)RT.push([id(i+1,j),id(i+1,j+1),id(i,j+1)])}}
+    let[x0,x1,y0,y1]=limites({els:dados.els,pts:[]});const pad=Math.max(x1-x0,y1-y0,100)*.05;
+    const bary=(t,x,y)=>{const[a,b,c]=t,[ax,ay]=P[a],[bx,by]=P[b],[cx,cy]=P[c],d=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy),l1=((by-cy)*(x-cx)+(cx-bx)*(y-cy))/d,l2=((cy-ay)*(x-cx)+(ax-cx)*(y-cy))/d;return[l1,l2,1-l1-l2]};
+    return desenharMapa({x0:x0-pad,x1:x1+pad,y0:y0-pad,y1:y1+pad,vals:v,
+      titulo:`Isovalores no topo dos elementos: ${nome}`,marcas:R.map(r=>[r.x,r.y]),
+      pintar(Q){for(let ti=0;ti<T.length;ti++){const t=T[ti],xs=t.map(i=>Q.X(P[i][0])*Q.dpr),ys=t.map(i=>Q.Y(P[i][1])*Q.dpr);
+        const pa=Math.max(0,Math.floor(Math.min(...xs))),pb=Math.min(Q.cw-1,Math.ceil(Math.max(...xs))),qa=Math.max(0,Math.floor(Math.min(...ys))),qb=Math.min(Q.ch-1,Math.ceil(Math.max(...ys)));
+        const d=(ys[1]-ys[2])*(xs[0]-xs[2])+(xs[2]-xs[1])*(ys[0]-ys[2]);if(Math.abs(d)<1e-12)continue;
+        for(let py=qa;py<=qb;py++)for(let px=pa;px<=pb;px++){const x=px+.5,y=py+.5,l1=((ys[1]-ys[2])*(x-xs[2])+(xs[2]-xs[1])*(y-ys[2]))/d,l2=((ys[2]-ys[0])*(x-xs[2])+(xs[0]-xs[2])*(y-ys[2]))/d,l3=1-l1-l2;
+          if(l1<-1e-6||l2<-1e-6||l3<-1e-6)continue;Q.pinta(px,py,val(ti,Math.max(0,l1),Math.max(0,l2),Math.max(0,l3)))}}},
+      segs(L){const sg=[];for(const t of RT){const p=[];
+        for(const[i,j]of[[t[0],t[1]],[t[1],t[2]],[t[2],t[0]]]){const a=RV[i],b=RV[j];if((a>=L)!==(b>=L)){const s=(L-a)/(b-a);p.push([RX[i]+s*(RX[j]-RX[i]),RY[i]+s*(RY[j]-RY[i])])}}
+        if(p.length===2)sg.push(p)}return sg},
+      amostra(x,y){for(let ti=0;ti<T.length;ti++){const l=bary(T[ti],x,y);if(l[0]>=-1e-9&&l[1]>=-1e-9&&l[2]>=-1e-9)return val(ti,Math.max(0,l[0]),Math.max(0,l[1]),Math.max(0,l[2]))}return NaN}});
+  }
+  if(!iso)return vazioIso('Escolha a profundidade e clique em Calcular mapa.');
+  const{nx,ny,x0,y0,dx,dy}=iso,N=(nx+1)*(ny+1),N1=nx+1,v=new Float64Array(N);
+  for(let k=0;k<N;k++)v[k]=q==='wb'?iso.wb[k]:q==='wf'?iso.wf[k]:iso.wb[k]+iso.wf[k];
+  const bil=(x,y)=>{const gi=Math.min(nx-1e-9,Math.max(0,(x-x0)/dx)),gj=Math.min(ny-1e-9,Math.max(0,(y-y0)/dy)),i=Math.floor(gi),j=Math.floor(gj),ti=gi-i,tj=gj-j;
+    return (v[j*N1+i]*(1-ti)+v[j*N1+i+1]*ti)*(1-tj)+(v[(j+1)*N1+i]*(1-ti)+v[(j+1)*N1+i+1]*ti)*tj};
+  const x1=x0+nx*dx,y1=y0+ny*dy;
+  desenharMapa({x0,x1,y0,y1,vals:v,titulo:`Isorrecalques: ${nome} em z = ${String(iso.z).replace('.',',')} cm`,marcas:dados.pts.map(p=>[p[0],p[1]]),
+    pintar(Q){const pa=Math.max(0,Math.floor(Q.X(x0)*Q.dpr)),pb=Math.min(Q.cw,Math.ceil(Q.X(x1)*Q.dpr)),qa=Math.max(0,Math.floor(Q.Y(y1)*Q.dpr)),qb=Math.min(Q.ch,Math.ceil(Q.Y(y0)*Q.dpr));
+      for(let py=qa;py<qb;py++){const yy=Q.yw((py+.5)/Q.dpr);for(let px=pa;px<pb;px++)Q.pinta(px,py,bil(Q.xw((px+.5)/Q.dpr),yy))}},
+    segs(L){return isolinha(v,nx,ny,L).map(([p,r])=>[[x0+p[0]*dx,y0+p[1]*dy],[x0+r[0]*dx,y0+r[1]*dy]])},
+    amostra(x,y){return x<x0||x>x1||y<y0||y>y1?NaN:bil(x,y)}});
+}
+// Desenho comum aos dois mapas: faixas de cor (canvas), curvas e rótulos (SVG)
+function desenharMapa(cfg){
+  const{x0,x1,y0,y1,vals:v}=cfg,N=v.length,m={l:56,r:16,t:16,b:40};
+  const W=figI.clientWidth;if(!W)return;
+  $('isoEmpty').hidden=true;$('rowIsoExp').hidden=false;
+  const H=Math.round(Math.min(640,Math.max(300,(W-m.l-m.r)*(y1-y0)/(x1-x0)+m.t+m.b)));
+  if(figI.clientHeight!==H)figI.style.height=H+'px';
+  const k=Math.min((W-m.l-m.r)/(x1-x0),(H-m.t-m.b)/(y1-y0)),ox=m.l+((W-m.l-m.r)-(x1-x0)*k)/2,oy=m.t+((H-m.t-m.b)-(y1-y0)*k)/2;
+  const X=x=>+(ox+(x-x0)*k).toFixed(1),Y=y=>+(oy+(y1-y)*k).toFixed(1);
+  // níveis: escala até o percentil 99 para que picos isolados não achatem o mapa
+  const srt=Float64Array.from(v).sort(),lo=srt[0],vmax=srt[N-1],hi=Math.max(srt[Math.floor(.99*(N-1))],lo+1e-9);
+  let eq=numCampo('isoEq');if(!(eq>0))eq=passoNice((hi-lo)/10);
+  while((hi-lo)/eq>40)eq*=2;
+  let dec=0;while(dec<6&&Math.abs(eq*10**dec-Math.round(eq*10**dec))>1e-6)dec++;
+  const L0=Math.ceil(lo/eq-1e-9)*eq,niv=[];for(let L=L0;L<=hi+1e-12;L+=eq)niv.push(+L.toPrecision(12));
+  const nb=niv.length+1,cores=[...Array(nb)].map((_,b)=>cor(nb>1?b/(nb-1):0)),rgb=cores.map(c=>c.match(/\d+/g).map(Number));
+  const banda=val=>{const b=Math.floor((val-L0)/eq+1e-9)+1;return b<0?0:b>nb-1?nb-1:b};
+  const ctx=cvI.getContext('2d'),dpr=Math.min(2,window.devicePixelRatio||1);cvI.width=Math.round(W*dpr);cvI.height=Math.round(H*dpr);
+  const img=ctx.createImageData(cvI.width,cvI.height),px=img.data;
+  cfg.pintar({X,Y,dpr,cw:cvI.width,ch:cvI.height,xw:sx=>x0+(sx-ox)/k,yw:sy=>y1-(sy-oy)/k,
+    pinta(pq,py,val){const c=rgb[banda(val)],o=(py*cvI.width+pq)*4;px[o]=c[0];px[o+1]=c[1];px[o+2]=c[2];px[o+3]=255}});
+  ctx.putImageData(img,0,0);
+  const ink=corCSS('--ink'),mut=corCSS('--mut'),bgc=corCSS('--bg'),rule=corCSS('--rule');
+  const tx=(x,y,s,anc,c,peso)=>`<text x="${x}" y="${y}" text-anchor="${anc}" style="font:${peso||400} 13px Inter,Arial,sans-serif;fill:${c};paint-order:stroke;stroke:${bgc};stroke-width:4px;stroke-linejoin:round">${s}</text>`;
+  const g=[],nT=W<520?4:7,sx=passoNice((x1-x0)/nT),sy=passoNice((y1-y0)/Math.max(3,Math.round(nT*(y1-y0)/(x1-x0))));
+  for(let t=Math.ceil(x0/sx)*sx;t<=x1;t+=sx)g.push(tx(X(t),Y(y0)+18,+t.toPrecision(12),'middle',mut));
+  for(let t=Math.ceil(y0/sy)*sy;t<=y1;t+=sy)g.push(tx(X(x0)-6,Y(t)+4,+t.toPrecision(12),'end',mut));
+  g.push(tx(X(x1),Y(y0)+34,'x (cm)','end',mut));
+  g.push(`<rect x="${X(x0)}" y="${Y(y1)}" width="${((x1-x0)*k).toFixed(1)}" height="${((y1-y0)*k).toFixed(1)}" fill="none" stroke="${rule}"/>`);
+  for(const e of dados.els)g.push(contorno(e,X,Y,'#ffffff'));
+  const rot=[];
+  for(const L of niv){const sg=cfg.segs(L);if(!sg.length)continue;
+    let dp='';for(const[p,r]of sg)dp+=`M${X(p[0])} ${Y(p[1])}L${X(r[0])} ${Y(r[1])}`;
+    g.push(`<path d="${dp}" fill="none" stroke="#0d0f14" stroke-width="1" stroke-opacity=".75"/>`);
+    let best=null,bd=-1;const st=Math.max(1,Math.floor(sg.length/80));
+    for(let s2=0;s2<sg.length;s2+=st){const[p,r]=sg[s2],mx=X((p[0]+r[0])/2),my=Y((p[1]+r[1])/2);
+      if(mx<X(x0)+26||mx>X(x1)-26||my<Y(y1)+12||my>Y(y0)-12)continue;
+      let dm=1e9;for(const o of rot)dm=Math.min(dm,Math.hypot(o[0]-mx,o[1]-my));if(dm>bd){bd=dm;best=[mx,my]}}
+    if(best&&bd>45){rot.push(best);g.push(tx(best[0],best[1]+4,fmt(L,dec),'middle',ink,600))}}
+  for(const p of cfg.marcas)g.push(`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="2.2" fill="${ink}" stroke="${bgc}" stroke-width=".8"/>`);
+  svI.setAttribute('viewBox',`0 0 ${W} ${H}`);svI.innerHTML=g.join('');
+  isoVis={amostra:cfg.amostra,x0,y1,ox,oy,k,W,H,bgc,ink};
+  $('isoTit').textContent=cfg.titulo;
+  $('isoLeg').innerHTML=`<span>${fmt(lo,Math.max(dec,2))}</span><span class="sw">${cores.map(c=>`<i style="background:${c}"></i>`).join('')}</span><span>${fmt(hi,Math.max(dec,2))} cm</span><span>· equidistância ${fmt(eq,dec)} cm · máximo ${fmt(vmax,3)} cm</span>`;
+}
+figI.addEventListener('mousemove',e=>{const V=isoVis;if(!V){tip.style.display='none';return}
+  const r=figI.getBoundingClientRect(),xx=V.x0+(e.clientX-r.left-V.ox)/V.k,yy=V.y1-(e.clientY-r.top-V.oy)/V.k,val=V.amostra(xx,yy);
+  if(!Number.isFinite(val)){tip.style.display='none';return}
+  tip.textContent=`x ${fmt(xx,0)} · y ${fmt(yy,0)} · ${fmt(val,4)} cm`;tip.style.display='block';
+  tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=(e.clientY+14)+'px'});
+figI.addEventListener('mouseleave',()=>tip.style.display='none');
+$('bIsoPng').addEventListener('click',()=>{const V=isoVis;if(!V)return;
+  const c=document.createElement('canvas');c.width=cvI.width;c.height=cvI.height+Math.round(28*cvI.width/V.W);const x=c.getContext('2d'),f=cvI.width/V.W,top=c.height-cvI.height;
+  x.fillStyle=V.bgc;x.fillRect(0,0,c.width,c.height);x.fillStyle=V.ink;x.font=`600 ${15*f}px Inter,Arial,sans-serif`;x.fillText($('isoTit').textContent,12*f,19*f);
+  x.drawImage(cvI,0,top);
+  const s=`<svg xmlns="http://www.w3.org/2000/svg" width="${cvI.width}" height="${cvI.height}" viewBox="0 0 ${V.W} ${V.H}">${svI.innerHTML}</svg>`,im=new Image(),u=URL.createObjectURL(new Blob([s],{type:'image/svg+xml'}));
+  im.onload=()=>{x.drawImage(im,0,top,cvI.width,cvI.height);URL.revokeObjectURL(u);c.toBlob(b=>baixarBlob('isovalores.png',b),'image/png')};im.src=u});
+$('bIsoCsv').addEventListener('click',()=>{
+  if($('isoFonte').value==='topo'){if(resTopo)csvTopo();return}
+  if(!iso)return;const c=v=>String(+v.toPrecision(10)).replace('.',',');
+  const l=[`Malha em z = ${c(iso.z)} cm;perfil ${iso.s};${descModo(iso.op)}`,'X (cm);Y (cm);W ponta (cm);W atrito (cm);W total (cm)'];
+  for(let j=0;j<=iso.ny;j++)for(let i=0;i<=iso.nx;i++){const k=j*(iso.nx+1)+i;l.push([c(iso.x0+i*iso.dx),c(iso.y0+j*iso.dy),c(iso.wb[k]),c(iso.wf[k]),c(iso.wb[k]+iso.wf[k])].join(';'))}
+  baixar('malha_recalques.csv','﻿'+l.join('\r\n')+'\r\n','text/csv')});
+let largI=0;const roI=new ResizeObserver(()=>{const w=figI.clientWidth;if(w!==largI){largI=w;desenharIso()}});roI.observe(figI);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{desenhar();desenharIso()});
+atualizar();
+window.SOILDEF_TESTE={delaunay,cloughTocher,capacidade,interpretar,lerXLSX,lerCSVSecoes,arquivoXLSX,paraTabelas,leiaute,MODELO,MODELO_SPT,MODELO_MANUAL};
+}
+</script>
+</body>
+</html>
