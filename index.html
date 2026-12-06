@@ -107,7 +107,7 @@ footer{border-top:1px solid var(--rule);font-size:13px;color:var(--mut)}
   <div>
     <section class="panel">
       <h2>Dados de entrada</h2>
-      <p class="hint">Baixe o modelo, preencha as abas Obra, Solo, Elementos, Atrito e Pontos e carregue o arquivo. A aba Instruções explica cada coluna.</p>
+      <p class="hint">Baixe o modelo, preencha as abas Obra, Solo, Sondagens, Elementos, Atrito e Pontos e carregue o arquivo. A aba Instruções explica cada coluna. Estacas com sondagem SPT têm o atrito e a carga na base calculados a partir da carga no topo.</p>
       <div class="row" style="margin-top:0">
         <label class="btn main">Carregar planilha…<input type="file" id="fPlan" accept=".xlsx,.xlsm,.csv,.txt"></label>
         <button id="bModXlsx" type="button">Modelo .xlsx</button>
@@ -161,6 +161,18 @@ footer{border-top:1px solid var(--rule);font-size:13px;color:var(--mut)}
   </div>
 </div>
 </div></main>
+
+<section class="band" id="sCap" hidden style="padding-top:0"><div class="wrap">
+  <div class="tabhead">
+    <h2 style="margin:0">Capacidade de carga pelas sondagens (kgf)</h2>
+    <div class="row" style="margin:0;align-items:center"><label style="display:flex;align-items:center;gap:8px;margin:0">Método<select id="capMet" style="width:auto"><option value="av">Aoki-Velloso (1975)</option><option value="dq">Décourt-Quaresma (1978, 1996)</option></select></label><button id="bCapCsv" type="button">Exportar CSV</button></div>
+  </div>
+  <p class="cmp" id="capRes"></p>
+  <div class="scroll" style="max-height:640px"><table>
+    <thead><tr><th>Elem.</th><th>Sondagem</th><th>Estaca</th><th>D (cm)</th><th>Base (cm)</th><th>R lateral</th><th>R ponta</th><th>R última</th><th>Carga Q</th><th>FS</th><th>Atrito até (cm)</th><th>Carga na base</th></tr></thead>
+    <tbody id="tbCap"></tbody>
+  </table></div>
+</div></section>
 
 <section class="band" id="sIso" hidden style="padding-top:0"><div class="wrap">
   <section class="panel" style="margin-bottom:16px">
@@ -291,11 +303,12 @@ function lerResults(t){
 }
 
 // ================================================================= planilha (.xlsx / .csv)
-const ABAS={obra:'Obra',solo:'Solo',elementos:'Elementos',atrito:'Atrito',pontos:'Pontos'};
+const ABAS={obra:'Obra',solo:'Solo',sondagens:'Sondagens',elementos:'Elementos',atrito:'Atrito',pontos:'Pontos'};
 const COLS={
   obra:['Campo','Valor'],
   solo:['Perfil','Camada','Prof. da base (cm)','E (kgf/cm²)','ν Poisson'],
-  elementos:['Elemento','Tipo (C/P)','X (cm)','Y (cm)','Raio fuste RS ou lado L (cm)','Raio base RB ou lado B (cm)','Ângulo lado L (°)','Prof. da base (cm)','Carga na base PB (kgf)','N1','N2','N1L','N2L','N3L','Perfil','Ep (kgf/cm²)','Área da seção (cm²)'],
+  sondagens:['Sondagem','Prof. (m)','NSPT','Solo'],
+  elementos:['Elemento','Tipo (C/P)','X (cm)','Y (cm)','Raio fuste RS ou lado L (cm)','Raio base RB ou lado B (cm)','Ângulo lado L (°)','Prof. da base (cm)','Carga na base PB (kgf)','N1','N2','N1L','N2L','N3L','Perfil','Ep (kgf/cm²)','Área da seção (cm²)','Sondagem','Tipo de estaca','Carga no topo Q (kgf)'],
   atrito:['Elemento','D1 (cm)','D2 (cm)','F1 (kgf/cm)','F2 (kgf/cm)'],
   pontos:['Ponto','X (cm)','Y (cm)','Z (cm)','Perfil']
 };
@@ -325,6 +338,17 @@ const INSTR=[
   '  Perfil: perfil de solo sob o elemento, usado no recalque do topo. Em branco: 1.',
   '  Ep e Área da seção: módulo de elasticidade e área da seção do fuste, para o encurtamento elástico. Em branco: o Ep padrão da página e a área do fuste (π·RS² no tipo C, L·B no tipo P).',
   '  A cabeça do elemento fica em z = 0. Carga no topo = PB + atrito total.',
+  '  Sondagem, Tipo de estaca e Carga no topo Q (opcionais, só para o tipo C): com a sondagem preenchida, o atrito e a carga na base',
+  '    são calculados pelo método escolhido na página (Aoki-Velloso ou Décourt-Quaresma). Nesses elementos deixe PB em branco e não use a aba Atrito.',
+  '    Tipos de estaca: Franki, Metálica, Pré-moldada, Escavada, Escavada com bentonita, Hélice contínua ou Raiz. RB em branco = RS.',
+  '    A carga Q desce pelo fuste e cada camada absorve até a sua resistência lateral. Se o esforço normal zerar antes da ponta,',
+  '    o atrito termina nessa profundidade e a carga na base é zero. Se sobrar esforço na ponta, a carga na base é PB = Q − atrito total.',
+  '',
+  'SONDAGENS (opcional): uma linha por ensaio SPT, de cima para baixo, para cada sondagem. Pode haver quantas sondagens forem necessárias.',
+  '  Sondagem: identificação (por exemplo, SP-01), usada na coluna Sondagem da aba Elementos.',
+  '  Prof. (m): profundidade do ensaio. O NSPT vale para a camada entre a profundidade da linha anterior (ou 0) e a desta linha.',
+  '  Solo: um destes 15 tipos: Areia, Areia siltosa, Areia silto-argilosa, Areia argilosa, Areia argilo-siltosa, Silte, Silte arenoso,',
+  '    Silte areno-argiloso, Silte argiloso, Silte argilo-arenoso, Argila, Argila arenosa, Argila areno-siltosa, Argila siltosa, Argila silto-arenosa.',
   '',
   'ATRITO: uma linha por diagrama de atrito lateral, com o número do elemento.',
   '  O atrito por unidade de comprimento (kgf/cm) varia linearmente de F1 na profundidade D1 a F2 na profundidade D2.',
@@ -334,14 +358,14 @@ const INSTR=[
   '  O recalque no topo de cada elemento é calculado sempre, sem precisar desta aba.',
   '  Evite pontos exatamente na cota de uma carga: use, por exemplo, 1 cm abaixo da ponta da estaca.',
   '',
-  'Versão .csv: um único arquivo, separador ";" e vírgula decimal. Cada aba começa por uma linha #OBRA, #SOLO, #ELEMENTOS, #ATRITO ou #PONTOS, seguida do cabeçalho.'
+  'Versão .csv: um único arquivo, separador ";" e vírgula decimal. Cada aba começa por uma linha #OBRA, #SOLO, #SONDAGENS, #ELEMENTOS, #ATRITO ou #PONTOS, seguida do cabeçalho.'
 ];
 class ErroPlan extends Error{constructor(aba,lin,msg){super(`Aba ${aba}, linha ${lin}: ${msg}`)}}
 const semAcento=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
 function chaveAba(n){const s=semAcento(n).replace(/^#/,'');
   if(s.startsWith('obra'))return 'obra';if(s.startsWith('solo')||s.startsWith('perf'))return 'solo';
   if(s.startsWith('elem')||s.startsWith('carga'))return 'elementos';if(s.startsWith('atrit'))return 'atrito';
-  if(s.startsWith('pont'))return 'pontos';return null}
+  if(s.startsWith('pont'))return 'pontos';if(s.startsWith('sond')||s.startsWith('spt'))return 'sondagens';return null}
 function numCel(v,aba,lin,col,padrao){
   if(typeof v==='number')return v;
   const s=String(v??'').trim();
@@ -380,6 +404,18 @@ function interpretar(abas){
   if(!mp.size)throw new Error(`Aba ${S.nome}: nenhuma camada preenchida.`);
   const np=Math.max(...mp.keys()),perfis=[];
   for(let p=1;p<=np;p++){if(!mp.has(p))throw new Error(`Aba ${S.nome}: o perfil ${p} não tem camadas (numere os perfis 1, 2, 3...).`);perfis.push(mp.get(p))}
+  // Sondagens SPT: cada linha vale para a camada entre a profundidade anterior (ou 0) e a sua
+  const Sd=corpo('sondagens',false),sond=new Map();
+  for(const{lin,c}of Sd.ls){const a=Sd.nome,C=COLS.sondagens;
+    const id=String(c[0]??'').trim();if(!id)throw new ErroPlan(a,lin,'falta a identificação da sondagem');
+    const z=numCel(c[1],a,lin,C[1]),N=numCel(c[2],a,lin,C[2]),so=soloSPT(c[3]);
+    if(!(z>0))throw new ErroPlan(a,lin,'a profundidade deve ser positiva');
+    if(N<0)throw new ErroPlan(a,lin,'o NSPT não pode ser negativo');
+    if(so<0)throw new ErroPlan(a,lin,`solo "${c[3]??''}" não reconhecido: use um dos 15 tipos listados na aba Instruções (por exemplo, Areia siltosa)`);
+    const k=semAcento(id);let s=sond.get(k);if(!s){s={id,cam:[]};sond.set(k,s)}
+    const zt=s.cam.length?s.cam[s.cam.length-1][1]:0;
+    if(z*100<=zt)throw new ErroPlan(a,lin,`a profundidade (${String(z).replace('.',',')} m) deve ser maior que a da linha anterior da sondagem ${id}`);
+    s.cam.push([zt,z*100,N,so])}
   // Elementos
   const El=corpo('elementos',true),els=[],porId=new Map();
   for(const{lin,c}of El.ls){const a=El.nome,C=COLS.elementos;
@@ -396,6 +432,19 @@ function interpretar(abas){
     if(Ep<0||Ar<0)throw new ErroPlan(a,lin,'Ep e a área da seção não podem ser negativos');
     const e=tipo==='C'?{tipo,id,x,y,rs:s1,rb:s2,L,PB,n1p:n1,n2p:n2,n1l,n3l,diags:[],lin,perfil,Ep,A:Ar}:{tipo,id,x,y,sl:s1,sb:s2,L,PB,n1p:n1,n2p:n2,n1l,n2l,n3l,ang,diags:[],lin,perfil,Ep,A:Ar};
     if(PB!==0&&(tipo==='C'?s2<=0:(s1<=0||s2<=0)))throw new ErroPlan(a,lin,tipo==='C'?'com carga na base, o raio da base RB deve ser positivo':'com carga na base, os lados L e B devem ser positivos');
+    const sid=String(c[17]??'').trim();
+    if(sid){const s=sond.get(semAcento(sid)),est=tipoEstaca(c[18]),Q=numCel(c[19],a,lin,C[19],0);
+      if(!s)throw new ErroPlan(a,lin,`a sondagem "${sid}" não existe na aba ${Sd.nome}`);
+      if(tipo!=='C')throw new ErroPlan(a,lin,'o cálculo pela sondagem vale só para estacas circulares (tipo C)');
+      if(!est)throw new ErroPlan(a,lin,`tipo de estaca "${c[18]??''}" não reconhecido: use ${ESTACAS.map(t=>t[1]).join(', ')}`);
+      if(!(Q>0))throw new ErroPlan(a,lin,'com sondagem, informe a carga no topo Q (kgf), maior que 0');
+      if(PB!==0)throw new ErroPlan(a,lin,'com sondagem, deixe a carga na base PB em branco: ela é calculada a partir de Q');
+      if(!(s1>0))throw new ErroPlan(a,lin,'com sondagem, o raio do fuste RS deve ser positivo');
+      if(!(L>0))throw new ErroPlan(a,lin,'com sondagem, a profundidade da base deve ser positiva');
+      const zf=s.cam[s.cam.length-1][1];
+      if(L>zf)throw new ErroPlan(a,lin,`a sondagem ${s.id} vai até ${String(zf/100).replace('.',',')} m, acima da base do elemento (${String(L/100).replace('.',',')} m)`);
+      if(!(s2>0))e.rb=s1;
+      e.sond=s;e.estaca=est;e.Q=Q}
     els.push(e);porId.set(id,e)}
   if(!els.length)throw new Error(`Aba ${El.nome}: nenhum elemento preenchido.`);
   // Atrito
@@ -403,6 +452,7 @@ function interpretar(abas){
   for(const{lin,c}of At.ls){const a=At.nome,C=COLS.atrito;
     const id=intCel(c[0],a,lin,C[0],undefined,0),e=porId.get(id);
     if(!e)throw new ErroPlan(a,lin,`o elemento ${id} não existe na aba ${El.nome}`);
+    if(e.sond)throw new ErroPlan(a,lin,`o elemento ${id} usa a sondagem ${e.sond.id}: o atrito é calculado pelo método e não deve ser dado nesta aba`);
     const d1=numCel(c[1],a,lin,C[1]),d2=numCel(c[2],a,lin,C[2]),f1=numCel(c[3],a,lin,C[3]),f2=numCel(c[4],a,lin,C[4]);
     if(d1<0||d2<=d1)throw new ErroPlan(a,lin,`é preciso 0 ≤ D1 < D2 (D1 = ${d1}, D2 = ${d2})`);
     e.diags.push([d1,d2,f1,f2])}
@@ -414,7 +464,7 @@ function interpretar(abas){
     const s=intCel(c[4],a,lin,C[4],1);
     if(s>perfis.length)throw new ErroPlan(a,lin,`o perfil ${s} não existe (a aba Solo tem ${perfis.length})`);
     pts.push([numCel(c[1],a,lin,C[1]),numCel(c[2],a,lin,C[2]),numCel(c[3],a,lin,C[3]),s,id])});
-  return {obra,perfis,els,pts};
+  return {obra,perfis,els,pts,sond};
 }
 // CSV com seções #OBRA, #SOLO...
 function lerCSVSecoes(txt){
@@ -508,25 +558,68 @@ async function lerPlanilha(f){
   if(ext==='xlsx'||ext==='xlsm')return interpretar(await lerXLSX(buf));
   throw new Error(`formato .${ext} não suportado: salve a planilha como .xlsx (pasta de trabalho do Excel) ou .csv`);
 }
+// ================================================================= capacidade de carga pelo SPT
+// Solos: nome, K (MPa) e α (%) de Aoki-Velloso; C (kPa) de Décourt-Quaresma; grupo para α e β de Décourt (0 argila, 1 intermediário, 2 areia)
+const SOLOS_SPT=[['Areia',1.00,1.4,400,2],['Areia siltosa',.80,2.0,400,2],['Areia silto-argilosa',.70,2.4,400,2],['Areia argilosa',.60,3.0,400,2],['Areia argilo-siltosa',.50,2.8,400,2],
+  ['Silte',.40,3.0,200,1],['Silte arenoso',.55,2.2,250,1],['Silte areno-argiloso',.45,2.8,250,1],['Silte argiloso',.23,3.4,200,1],['Silte argilo-arenoso',.25,3.0,200,1],
+  ['Argila',.20,6.0,120,0],['Argila arenosa',.35,2.4,120,0],['Argila areno-siltosa',.30,2.8,120,0],['Argila siltosa',.22,4.0,120,0],['Argila silto-arenosa',.33,3.0,120,0]];
+// Estacas: chave, nome, F1 e F2 de Aoki-Velloso (null: pré-moldada, F1 = 1 + D/0,80 com D em m, F2 = 2·F1), α (ponta) e β (atrito) de Décourt (1996) por grupo de solo
+const ESTACAS=[['franki','Franki',2.5,5,[1,1,1],[1,1,1]],['metalica','Metálica',1.75,3.5,[1,1,1],[1,1,1]],['premoldada','Pré-moldada',null,null,[1,1,1],[1,1,1]],
+  ['escavada','Escavada',3,6,[.85,.6,.5],[.8,.65,.5]],['bentonita','Escavada com bentonita',3,6,[.85,.6,.5],[.9,.75,.6]],
+  ['helice','Hélice contínua',2,4,[.3,.3,.3],[1,1,1]],['raiz','Raiz',2,4,[.85,.6,.5],[1.5,1.5,1.5]]];
+const METODOS={av:'Aoki-Velloso (1975)',dq:'Décourt-Quaresma (1978, 1996)'};
+const MPA=10.19716,KPA=.01019716; // para kgf/cm²
+const normTxt=v=>semAcento(v??'').replace(/[-_/]/g,' ').replace(/\s+/g,' ').trim();
+const soloSPT=v=>{const s=normTxt(v);return SOLOS_SPT.findIndex(t=>normTxt(t[0])===s)};
+const tipoEstaca=v=>{const s=normTxt(v).replace(/ /g,'');if(!s)return null;
+  const k=s.includes('benton')?'bentonita':s.startsWith('frank')?'franki':s.startsWith('metal')?'metalica':s.startsWith('pre')?'premoldada':s.startsWith('escav')?'escavada':s.startsWith('helic')||s==='hc'?'helice':s.startsWith('raiz')?'raiz':'';
+  return ESTACAS.find(t=>t[0]===k)||null};
+// Resistências e transferência de carga de uma estaca com sondagem (unidades: cm, kgf)
+function capacidade(e,met){
+  const s=e.sond.cam,est=e.estaca,U=2*Math.PI*e.rs,Ap=Math.PI*e.rb*e.rb,D=2*e.rs/100;
+  const F1=est[2]??1+D/.8,F2=est[3]??2*F1,cam=[];let Rl=0;
+  for(const[z1,z2,N,so]of s){if(z1>=e.L)break;const zb=Math.min(z2,e.L),t=SOLOS_SPT[so];
+    const rl=met==='dq'?est[5][t[4]]*10*(Math.min(50,Math.max(3,N))/3+1)*KPA:t[2]/100*t[1]*MPA*N/F2;
+    const c={z1,z2:zb,N,so,rl,f:rl*U,usado:0};cam.push(c);Rl+=c.f*(zb-z1)}
+  // ponta: camada que contém a base (z1 < L ≤ z2); Décourt usa a média do NSPT nessa camada, na de cima e na de baixo
+  const ip=s.findIndex(c=>c[0]<e.L&&e.L<=c[1]),tp=SOLOS_SPT[s[ip][3]];let Np,rp;
+  if(met==='dq'){const v=[s[ip-1],s[ip],s[ip+1]].filter(Boolean).map(c=>c[2]);Np=v.reduce((a,b)=>a+b,0)/v.length;rp=est[4][tp[4]]*tp[3]*Np*KPA}
+  else{Np=s[ip][2];rp=tp[1]*MPA*Np/F1}
+  const Rp=rp*Ap;
+  // transferência: a carga Q desce pelo fuste e cada camada absorve até a sua resistência lateral.
+  // Onde o esforço normal zera, o atrito termina (nunca há atrito com esforço normal negativo) e a base fica sem carga.
+  let N=e.Q,zZero=null;const diags=[];
+  for(const c of cam){if(N<=0)break;const h=c.z2-c.z1;if(!(c.f>0)||!(h>0))continue;
+    const hu=Math.min(h,N/c.f);diags.push([c.z1,c.z1+hu,c.f,c.f,Math.max(1,Math.ceil(hu/50))]);c.usado=hu;
+    N=hu<h?0:N-c.f*h;if(N<=1e-9*e.Q){N=0;zZero=c.z1+hu}}
+  return{met,F1,F2,U,Ap,cam,Rl,Np,rp,Rp,Rult:Rl+Rp,PB:N,zZero,diags,ip};
+}
 // dados -> tabelas (para modelo e exportação)
 function paraTabelas(d){
   const o=d.obra||{cliente:'',obra:'',titulo:'',data:''},t={};
   t.obra=[COLS.obra,['Cliente',o.cliente],['Obra',o.obra],['Título',o.titulo],['Data',o.data]];
   t.solo=[COLS.solo];d.perfis.forEach((p,i)=>p.forEach((c,j)=>t.solo.push([i+1,j+1,c[0],c[1],c[2]])));
+  t.sondagens=[COLS.sondagens];
+  for(const s of d.sond?d.sond.values():[])for(const c of s.cam)t.sondagens.push([s.id,+(c[1]/100).toPrecision(12),c[2],SOLOS_SPT[c[3]][0]]);
   t.elementos=[COLS.elementos];t.atrito=[COLS.atrito];
   for(const e of d.els){
-    const ex=[e.perfil||1,e.Ep||'',e.A||''];
-    t.elementos.push(e.tipo==='C'?[e.id,'C',e.x,e.y,e.rs,e.rb,'',e.L,e.PB,e.n1p,e.n2p,e.n1l,'',e.n3l,...ex]:[e.id,'P',e.x,e.y,e.sl,e.sb,e.ang,e.L,e.PB,e.n1p,e.n2p,e.n1l,e.n2l,e.n3l,...ex]);
-    for(const g of e.diags)t.atrito.push([e.id,...g])}
+    const ex=[e.perfil||1,e.Ep||'',e.A||'',...(e.sond?[e.sond.id,e.estaca[1],e.Q]:[])],PB=e.sond?'':e.PB;
+    t.elementos.push(e.tipo==='C'?[e.id,'C',e.x,e.y,e.rs,e.rb,'',e.L,PB,e.n1p,e.n2p,e.n1l,'',e.n3l,...ex]:[e.id,'P',e.x,e.y,e.sl,e.sb,e.ang,e.L,PB,e.n1p,e.n2p,e.n1l,e.n2l,e.n3l,...ex]);
+    if(!e.sond)for(const g of e.diags)t.atrito.push([e.id,...g.slice(0,4)])}
   t.pontos=[COLS.pontos,...d.pts.map(p=>[p[4],p[0],p[1],p[2],p[3]])];
   return t;
 }
-const MODELO={obra:{cliente:'',obra:'Exemplo de preenchimento',titulo:'Duas estacas e uma sapata',data:''},
+const MODELO={obra:{cliente:'',obra:'Exemplo de preenchimento',titulo:'Estacas, sapata e sondagem SPT',data:''},
   perfis:[[[500,40,.3],[1200,120,.3],[2500,400,.3]]],
   els:[{tipo:'C',id:1,x:0,y:0,rs:25,rb:25,L:1000,PB:0,n1p:10,n2p:10,n1l:6,n3l:8,diags:[[0,500,20,30],[500,1000,30,60]]},
        {tipo:'C',id:2,x:300,y:0,rs:25,rb:40,L:1000,PB:20000,n1p:10,n2p:10,n1l:6,n3l:8,diags:[[0,1000,25,25]]},
        {tipo:'P',id:3,x:600,y:-100,sl:200,sb:200,ang:0,L:0,PB:40000,n1p:10,n2p:10,n1l:6,n2l:6,n3l:8,diags:[]}],
   pts:[[0,0,1001,1,1],[300,0,1001,1,2],[150,0,1001,1,3],[700,0,100,1,4]]};
+{ // sondagem de exemplo e duas estacas calculadas por ela
+  const N=[3,4,5,6,8,9,10,12,14,16,18,20,22,25,28],SO=i=>i<3?13:i<7?8:1,SP={id:'SP-01',cam:N.map((n,i)=>[i*100,(i+1)*100,n,SO(i)])};
+  MODELO.sond=new Map([[semAcento(SP.id),SP]]);
+  for(const[id,x,Q]of[[4,0,60000],[5,300,30000]])MODELO.els.push({tipo:'C',id,x,y:300,rs:25,rb:25,L:1000,PB:0,n1p:10,n2p:10,n1l:6,n3l:8,diags:[],sond:SP,estaca:ESTACAS[5],Q});
+}
 function arquivoXLSX(d){
   const t=paraTabelas(d);
   return gerarXLSX([['Instruções',INSTR.map(s=>[s]),[130]],...Object.keys(ABAS).map(ch=>[ABAS[ch],t[ch],t[ch][0].map(h=>Math.max(9,String(h).length+2))])]);
@@ -542,8 +635,8 @@ function baixarCSVPlan(d,nome){
 // ================================================================= discretização
 function discretizar(e){
   const B=[],F=[],TAU=2*Math.PI;
-  const atrito=(pts)=>{for(const[d1,d2,f1,f2]of e.diags){
-    if(!(d2>d1))continue;const n3=e.n3l,h=(d2-d1)/n3;
+  const atrito=(pts)=>{for(const[d1,d2,f1,f2,nd]of e.diags){
+    if(!(d2>d1))continue;const n3=nd||e.n3l,h=(d2-d1)/n3;
     for(let k=0;k<n3;k++){const za=d1+k*h,zb=d1+(k+1)*h,fa=f1+(f2-f1)*(za-d1)/(d2-d1),fb=f1+(f2-f1)*(zb-d1)/(d2-d1),Fk=(fa+fb)/2*h,zc=(za+zb)/2;
       for(const[px,py,w]of pts)F.push(px,py,zc,Fk*w)}}};
   if(e.tipo==='C'){
@@ -672,6 +765,8 @@ function atualizar(){
     if(ent){
       if(ent.obra){const o=ent.obra,v=[['Cliente',o.cliente],['Obra',o.obra],['Título',o.titulo],['Data',o.data]];
         $('obra').innerHTML=v.map(([a,b])=>`<dt>${a}</dt><dd>${b?esc(b):'—'}</dd>`).join('');$('pObra').hidden=false}
+      const met=$('capMet').value;
+      for(const e of ent.els)if(e.sond){const c=capacidade(e,met);e.cap=c;e.PB=c.PB;e.diags=c.diags}
       const B=[],F=[];
       for(const e of ent.els){const[b,f]=discretizar(e);for(const v of b)B.push(v);for(const v of f)F.push(v)}
       dados={...ent,B:Float64Array.from(B),F:Float64Array.from(F),nB:B.length/4,nF:F.length/4};
@@ -680,8 +775,27 @@ function atualizar(){
       $('rowExp').hidden=false;
     }
   }catch(err){m.className='msg err';m.textContent=err.message;dados=null}
-  $('bCalc').disabled=!dados;kpis();desenhar();preparaIso();
+  $('bCalc').disabled=!dados;kpis();desenhar();preparaIso();mostrarCap();
 }
+// ----- tabela de capacidade de carga (elementos com sondagem)
+function mostrarCap(){
+  const el=dados?dados.els.filter(e=>e.cap):[];$('sCap').hidden=!el.length;if(!el.length)return;
+  const k=v=>fmtI(Math.round(v)),FSmin=2;let nBaixo=0,nRup=0;
+  $('tbCap').innerHTML=el.map(e=>{const c=e.cap,FS=c.Rult/e.Q;if(FS<FSmin)nBaixo++;if(FS<1)nRup++;
+    return `<tr><td>${e.id}</td><td>${esc(e.sond.id)}</td><td>${e.estaca[1]}</td><td>${fmt(2*e.rs,0)}</td><td>${fmt(e.L,0)}</td><td>${k(c.Rl)}</td><td>${k(c.Rp)}</td><td>${k(c.Rult)}</td><td>${k(e.Q)}</td><td${FS<FSmin?' style="color:var(--err);font-weight:600"':''}>${fmt(FS,2)}</td><td>${c.zZero==null?'base':fmt(c.zZero,0)}</td><td>${k(c.PB)}</td></tr>`}).join('');
+  const nz=el.filter(e=>e.cap.zZero!=null).length;
+  $('capRes').innerHTML=`Método de ${METODOS[el[0].cap.met]}. R última = R lateral + R ponta; FS = R última / Q. `+
+    `A carga Q desce pelo fuste e cada camada absorve até a sua resistência lateral; "Atrito até" é a profundidade em que o esforço normal zera (nesses ${nz} elemento(s) a carga na base é zero). `+
+    (nBaixo?`<b style="color:var(--err)">${nBaixo} elemento(s) com FS < ${FSmin}${nRup?`, dos quais ${nRup} com carga maior que a capacidade (FS < 1)`:''}.</b>`:`Todos os elementos têm FS ≥ ${FSmin}.`);
+}
+$('capMet').addEventListener('change',()=>{if(dados)atualizar()});
+$('bCapCsv').addEventListener('click',()=>{if(!dados)return;const el=dados.els.filter(e=>e.cap);if(!el.length)return;
+  const c=v=>String(+(+v).toPrecision(10)).replace('.',',');
+  const l=[`Capacidade de carga;${METODOS[el[0].cap.met]}`,'Elemento;Sondagem;Estaca;D (cm);Base (cm);F1;F2;Np ponta;rp (kgf/cm²);R lateral (kgf);R ponta (kgf);R última (kgf);Carga Q (kgf);FS;Atrito até (cm);Carga na base (kgf)'];
+  for(const e of el){const p=e.cap;l.push([e.id,e.sond.id,e.estaca[1],c(2*e.rs),c(e.L),p.met==='av'?c(p.F1):'',p.met==='av'?c(p.F2):'',c(p.Np),c(p.rp),c(p.Rl),c(p.Rp),c(p.Rult),c(e.Q),c(p.Rult/e.Q),p.zZero==null?'base':c(p.zZero),c(p.PB)].join(';'))}
+  l.push('','Camadas ao longo do fuste','Elemento;De (cm);Até (cm);NSPT;Solo;rl (kgf/cm²);Atrito máximo (kgf/cm);Trecho usado (cm);Atrito aplicado (kgf);Esforço normal no fim do trecho (kgf)');
+  for(const e of el){let N=e.Q;for(const q of e.cap.cam){const A=q.f*q.usado;N-=A;l.push([e.id,c(q.z1),c(q.z2),c(q.N),SOLOS_SPT[q.so][0],c(q.rl),c(q.f),c(q.usado),c(A),c(Math.max(0,N))].join(';'))}}
+  baixar('capacidade_carga.csv','﻿'+l.join('\r\n')+'\r\n','text/csv')});
 const fmt=(v,d=2)=>v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
 const fmtI=v=>v.toLocaleString('pt-BR');
 function kpis(){

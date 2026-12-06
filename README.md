@@ -7,7 +7,7 @@ Reimplementação do **SOILDEF 3.0** ("Soil Deformation Program", P.C. Aoki e N.
 ## Como usar a página
 
 1. Prepare os dados de um destes jeitos:
-   - **Planilha (recomendado):** baixe o **Modelo .xlsx**, preencha as abas Obra, Solo, Elementos, Atrito e Pontos e carregue-a em **Carregar planilha…**. A aba Instruções explica cada coluna. Há também um **Modelo .csv**, um arquivo só com seções `#OBRA`, `#SOLO`, `#ELEMENTOS`, `#ATRITO` e `#PONTOS` (separador `;` e vírgula decimal).
+   - **Planilha (recomendado):** baixe o **Modelo .xlsx**, preencha as abas Obra, Solo, Sondagens, Elementos, Atrito e Pontos e carregue-a em **Carregar planilha…**. A aba Instruções explica cada coluna. Há também um **Modelo .csv**, um arquivo só com seções `#OBRA`, `#SOLO`, `#ELEMENTOS`, `#ATRITO` e `#PONTOS` (separador `;` e vírgula decimal).
    - **Arquivos .DAT do SOILDEF:** carregue `OBRA.DAT` (opcional), `SOLO.DAT`, `CARGA.DAT` e `PONTOS.DAT`, um por botão ou todos em **Selecionar vários…**.
    - Dados carregados de .DAT podem ser convertidos em planilha pelos botões **.xlsx** e **.csv** de "Dados atuais em planilha".
 2. Escolha a formulação. As duas opções são independentes:
@@ -21,6 +21,18 @@ Reimplementação do **SOILDEF 3.0** ("Soil Deformation Program", P.C. Aoki e N.
    - **Exportar CSV**, com `;` e vírgula decimal, para o Excel em português.
 
 A aba Pontos é opcional. Sem pontos, a página calcula só o recalque no topo dos elementos.
+
+### Capacidade de carga pelas sondagens SPT
+
+Em vez de informar a carga na base e os diagramas de atrito, uma estaca circular pode ser calculada a partir de uma sondagem:
+
+- **Aba Sondagens:** uma linha por ensaio, com Sondagem (por exemplo, SP-01), Prof. (m), NSPT e Solo (um dos 15 tipos de Aoki-Velloso). Pode haver quantas sondagens forem necessárias. O NSPT de cada linha vale para a camada entre a profundidade da linha anterior (ou 0) e a desta linha.
+- **Aba Elementos:** colunas Sondagem, Tipo de estaca (Franki, Metálica, Pré-moldada, Escavada, Escavada com bentonita, Hélice contínua ou Raiz) e Carga no topo Q (kgf). Nesses elementos, PB fica em branco e a aba Atrito não é usada.
+- **Métodos:** Aoki-Velloso (1975), com F1 e F2 por tipo de estaca, ou Décourt-Quaresma (1978), com α e β de Décourt (1996). O método é escolhido na página.
+  - Aoki-Velloso: ponta com o NSPT da camada da base; atrito com K·α·N/F2 em cada camada.
+  - Décourt-Quaresma: atrito com β·10·(N/3 + 1) kPa, com 3 ≤ N ≤ 50; ponta com α·C·Np, sendo Np a média do NSPT da camada da base, da de cima e da de baixo.
+- **Transferência de carga:** a carga Q desce pelo fuste e cada camada absorve até a sua resistência lateral. O diagrama de atrito só vai até a profundidade em que o esforço normal zera, e o atrito nunca é negativo. Se o esforço zerar antes da ponta, a carga na base é zero e não há recalque devido à ponta. Se sobrar esforço, a carga na base é Q − atrito total.
+- **Saída:** tabela com R lateral, R ponta, R última, Q, FS = R última / Q (destacado quando menor que 2), a profundidade em que o esforço zera e a carga na base. O CSV traz também o detalhe por camada.
 
 ### Recalque no topo dos elementos
 
